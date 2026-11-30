@@ -148,7 +148,45 @@ data:
                 p["paths"].append(x["clientRequestPath"])
             if x["clientRequestPath"] == "/v1/webapi/github/callback" and x["datetimeMinute"][:16] not in p["callbacks"]:
                 p["callbacks"].append(x["datetimeMinute"][:16])
+        for p in by.values():
+            p["targets"] = []
+        if by:
+            # where the login was headed, from its start request (the callback carries no target)
+            back = (datetime.strptime(start, "%Y-%m-%dT%H:%M:%SZ") - timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            ips = ",".join(json.dumps(ip) for ip in by)
+            d = query(zone, back, end, '{clientRequestHTTPHost:"teleport.unorouter.com"},{clientRequestPath_like:"/v1/webapi/github/login%"},'
+                      "{clientIP_in:[" + ips + "]}", "clientIP clientRequestQuery")
+            for r in ([] if d.get("errors") else d["data"]["viewer"]["zones"][0]["httpRequestsAdaptiveGroups"]):
+                x = r["dimensions"]
+                p = by.get(x["clientIP"])
+                if not p:
+                    continue
+                p["started"] = True
+                t = login_target(x["clientRequestQuery"])
+                if t and t not in p["targets"]:
+                    p["targets"].append(t)
         return list(by.values())
+
+    def login_target(qs):
+        ru = urllib.parse.parse_qs(qs.lstrip("?")).get("redirect_url", [""])[0]
+        if not ru:
+            return None
+        u = urllib.parse.urlparse(ru)
+        if u.hostname in ("127.0.0.1", "localhost"):
+            return "tsh (command line)"
+        app = re.match(r"/web/launch/([^/?]+)", u.path)
+        if app:
+            return "app " + app.group(1)
+        if u.path.startswith("/web") and u.hostname in (None, "teleport.unorouter.com"):
+            return "Teleport web UI"
+        return "redirect " + (u.netloc + u.path)[:60]
+
+    def target_text(r):
+        if r["targets"]:
+            return f"Target {', '.join(r['targets'])}."
+        if r.get("started"):
+            return "Its login start named no target."
+        return "No login start came from this address, only the callback."
 
     LOKI = os.environ.get("LOKI_URL", "http://loki.monitoring.svc.cluster.local:3100")
     OPERATORS = {u.strip() for u in os.environ.get("TELEPORT_OPERATORS", "0-don").split(",") if u.strip()}
@@ -296,7 +334,7 @@ data:
                 if r["callbacks"] and not mine and not refused:
                     notify.alert("TeleportSignin", severity="warning", ttl=3600, summary=
                         f"GitHub callback from {where} with no login completed from this address (forged or "
-                        f"abandoned). Nobody got in from it. {r['user_agent'][:60]}")
+                        f"abandoned). Nobody got in from it. {target_text(r)} {r['user_agent'][:60]}")
                 elif refused and not mine and r["callbacks"]:
                     reason = ("the GitHub account is in no team of the org"
                               if "teams is empty" in refused[-1]["error"] else refused[-1]["error"][:80])
@@ -305,14 +343,14 @@ data:
                                else "GitHub account not found in the auth debug log")
                     notify.alert("TeleportSignin", severity="warning", ttl=3600, summary=
                         f"Teleport refused a GitHub sign-in from {where} at {refused[-1]['time']}Z, "
-                        f"{account}: {reason}. Nobody got in. {r['user_agent'][:60]}")
+                        f"{account}: {reason}. Nobody got in. {target_text(r)} {r['user_agent'][:60]}")
                 elif mine and not others:
                     notify.alert("TeleportSignin", severity="info", ttl=3600, summary=
                         f"Teleport sign-in from {where} matched a GitHub login by {', '.join(mine)}")
                 elif others:
                     notify.alert("TeleportSignin", severity="warning", ttl=3600, summary=
                         f"Teleport sign-in from {where} by {', '.join(mine)} "
-                        f"({', '.join(others)} not an operator), {r['user_agent'][:60]}")
+                        f"({', '.join(others)} not an operator). {target_text(r)} {r['user_agent'][:60]}")
                 elif r["paths"] == ["/v1/webapi/user/status"]:
                     notify.alert("TeleportSignin", severity="warning", ttl=3600, summary=
                         f"Teleport web session in use from {where}, an address no login came from. "
