@@ -218,6 +218,48 @@ data:
                                    "ok": ev.get("success") is True, "error": ev.get("error", "")})
         return sorted(events, key=lambda e: e["time"])
 
+    # Teleport's audit event for a password login carries no address, so the edge supplies it.
+    # Password login is off (local_auth: false); every attempt is refused, this only says who tried.
+    def password_logins(start, end):
+        ts = lambda t: int(datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp())
+        q = '{namespace="teleport", pod=~"teleport-auth.*"} |= `"event":"user.login"` |= `"method":"local"`'
+        url = LOKI + "/loki/api/v1/query_range?" + urllib.parse.urlencode(
+            {"query": q, "start": ts(start) * 10**9, "end": ts(end) * 10**9, "limit": 200})
+        try:
+            with urllib.request.urlopen(url, timeout=20) as r:
+                d = json.load(r)
+        except Exception as e:
+            print(json.dumps({"kind": "teleport-login-lookup-error", "error": str(e)[:200]}), flush=True)
+            return []
+        events = []
+        for stream in d.get("data", {}).get("result", []):
+            for _, line in stream.get("values", []):
+                try:
+                    ev = json.loads(line[line.index("{"):])
+                except ValueError:
+                    continue
+                if ev.get("success") is not True:
+                    events.append({"time": ev.get("time", "")[:16], "user": ev.get("user", "") or "?"})
+        return sorted(events, key=lambda e: e["time"])
+
+    def login_posters(start, end, minutes):
+        zone = next((z for z, name in ZONES if name == "unorouter.com"), None)
+        if not zone:
+            return []
+        back = (datetime.strptime(start, "%Y-%m-%dT%H:%M:%SZ") - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        d = query(zone, back, end, '{clientRequestHTTPHost:"teleport.unorouter.com"},{clientRequestHTTPMethodName:"POST"},'
+                  '{clientRequestPath_like:"%webapi/%"}', "datetimeMinute clientIP clientAsn clientASNDescription clientCountryName")
+        if d.get("errors"):
+            return []
+        near = lambda m: any(abs((datetime.strptime(m, "%Y-%m-%dT%H:%M") - datetime.strptime(t, "%Y-%m-%dT%H:%M")).total_seconds()) <= 60 for t in minutes)
+        by = {}
+        for r in d["data"]["viewer"]["zones"][0]["httpRequestsAdaptiveGroups"]:
+            x = r["dimensions"]
+            if near(x["datetimeMinute"][:16]):
+                by.setdefault(x["clientIP"], {"ip": x["clientIP"], "asn": x["clientAsn"], "asn_name": x["clientASNDescription"],
+                                              "country": x["clientCountryName"]})
+        return list(by.values())
+
     # The refused account's name exists only in Teleport's debug line, logged before the team
     # check (num_teams:0 is the account the audit event could not name).
     def refused_accounts(start, end):
@@ -361,6 +403,16 @@ data:
                     notify.alert("TeleportSignin", severity="warning", ttl=3600, summary=
                         f"Teleport sign-in from {where} with no login next to it, "
                         f"{r['user_agent'][:60]}")
+        tried = password_logins(f(start), f(end))
+        if tried:
+            import notify
+            posters = login_posters(f(start), f(end), {e["time"] for e in tried})
+            names = ", ".join(sorted({e["user"] for e in tried}))
+            addrs = "; ".join(f"{p['ip']} ({net(p, 30)})" for p in posters[:8]) or "none seen at the edge"
+            more = f" and {len(posters) - 8} more" if len(posters) > 8 else ""
+            notify.alert("TeleportPasswordLogin", severity="info", ttl=3600, summary=
+                f"Teleport refused {len(tried)} password login(s) as {names} at {tried[0]['time']}Z (password login is off). "
+                f"Addresses posting to Teleport's API that minute: {addrs}{more}")
         print(json.dumps({"kind": "edge-probe-run", "window": f(start), "recorded": len(found), "sweeps": len(sweeps), "alerted": len(loud), "signins": len(seen)}), flush=True)
 ---
 apiVersion: batch/v1

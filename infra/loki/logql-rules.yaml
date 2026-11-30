@@ -236,6 +236,7 @@ data:
                     |= `"event":"user.login"`
                     | json
                     | success="false"
+                    | method!="local"
                     | label_format who=`{{ or .user .login .attributes_login .attributes_username }}`, src=`{{ regexReplaceAll ":[0-9]+$" .addr_remote "" }}`, reason=`{{ .error | trunc 100 }}`
                   [5m]
                 )
@@ -243,6 +244,20 @@ data:
             labels: { severity: info, source: loki }
             annotations:
               summary: "teleport login FAILED {{ $labels.who }} via {{ $labels.method }} from {{ $labels.src }}: {{ $labels.reason }} x{{ $value }}"
+          # A scan spread over a residential proxy pool stays under every per-address threshold
+          # (2026-11-28/29, about 135 addresses at 1 to 3 requests each). Addresses refused by
+          # Teleport's edge in 15 minutes: at most 4 outside scans, 11 to 62 during them.
+          - alert: TeleportDistributedScan
+            expr: >-
+              count(
+                sum by (clientIP) (
+                  count_over_time({app="cf-http", host="teleport.unorouter.com"}
+                    | json clientIP="clientIP", st="edgeResponseStatus" | st >= 400 [15m])
+                )
+              ) > 8
+            labels: { severity: warning, source: loki }
+            annotations:
+              summary: "{{ $value }} different addresses got errors from teleport.unorouter.com in 15 minutes (distributed scan, each under the per-address limits). Who: Loki {app=\"cf-http\", host=\"teleport.unorouter.com\"}"
           # pgaudit sees only the role; this line names the person behind a write-capable session
           - alert: TeleportDbAdminSession
             expr: >-
