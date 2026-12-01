@@ -153,7 +153,7 @@ spec:
               for d in /cache/vfs/*/; do
                 [ -d "$d" ] || continue; n=$(basename "$d");
                 rm -f /tmp/missing;
-                rclone check --one-way --size-only --exclude "unorouter-loki/**" --missing-on-dst /tmp/missing -q "$d" cr:;
+                rclone check --one-way --size-only --exclude "unorouter-loki/**" --exclude "**/.rclone_temp_multipart_*" --missing-on-dst /tmp/missing -q "$d" cr:;
                 if [ -f /tmp/missing ] && [ ! -s /tmp/missing ]; then rm -rf "$d" "/cache/vfsMeta/$n"; echo "s3-gateway: dropped stale cache $n";
                 else echo "s3-gateway: kept stale cache $n, files missing in the bucket:"; cat /tmp/missing; fi;
               done;
@@ -194,6 +194,12 @@ spec:
           readinessProbe:
             tcpSocket: {port: 8443}
             periodSeconds: 10
+          # The stale cache check runs before the port opens and took 2 to 5 minutes on
+          # 2026-12-01; liveness alone killed it 13 times in a row.
+          startupProbe:
+            tcpSocket: {port: 8443}
+            periodSeconds: 10
+            failureThreshold: 90
           livenessProbe:
             tcpSocket: {port: 8443}
             initialDelaySeconds: 20
