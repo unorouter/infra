@@ -153,9 +153,11 @@ spec:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
                 capabilities: { drop: [ALL] }
+              # 512Mi was OOM killed on 2026-12-02 scanning a new alpine/k8s while the same scan
+              # passed 512m in docker: in the pod, the database and layers it writes count as dirty cache.
               resources:
                 requests: { cpu: 50m, memory: 128Mi }
-                limits: { memory: 512Mi }
+                limits: { memory: 1Gi }
               volumeMounts:
                 - { name: app, mountPath: /app }
                 - { name: lib, mountPath: /app/lib }
