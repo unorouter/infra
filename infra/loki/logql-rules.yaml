@@ -526,12 +526,36 @@ data:
                     | actor!~"system:serviceaccount:(argocd:argocd-application-controller|kube-system:.*)"
                     | label_format pair=`{{ .actor }} {{ .objectRef_resource }}`
                     | pair!~"system:serviceaccount:cnpg-system:(cnpg-manager|plugin-barman-cloud) (roles|rolebindings)|system:serviceaccount:(monitoring:kps-admission|cert-manager:cert-manager-cainjector) (mutating|validating)webhookconfigurations|system:serviceaccount:teleport-agent:teleport-app-access (roles|rolebindings|clusterroles|clusterrolebindings)"
+                    | (actor!="system:serviceaccount:cnpg-system:cnpg-manager" or objectRef_name!~"cnpg-(mutating|validating)-webhook-configuration")
                   [5m]
                 )
               ) > 0
             labels: { page: "true", severity: critical, source: k8s-audit-watch, burn_in: "until-2026-10-11" }
             annotations:
               summary: "{{ $labels.actor }} {{ $labels.verb }} {{ $labels.objectRef_resource }}/{{ $labels.objectRef_subresource }} {{ $labels.objectRef_namespace }}/{{ $labels.objectRef_name }} from {{ $labels.src }} x{{ $value }}"
+          # The CNPG operator writes its renewed webhook certificate into its own two webhook
+          # configurations every 90 days (2026-12-02), about 40s before it logs the renewal, so
+          # these are counted 5 minutes late and page only when no renewal line is next to them.
+          - alert: K8sServiceAccountPrivilegedChange
+            expr: >-
+              sum by (actor, verb, objectRef_resource, objectRef_namespace, objectRef_name, src) (
+                count_over_time(
+                  {job="k8s-audit"} |= "system:serviceaccount:cnpg-system:cnpg-manager" |= "webhookconfigurations"
+                    | json
+                    | stage=~"ResponseComplete|ResponseStarted|Panic"
+                    | regexp `"sourceIPs":\["(?P<src>[^"]+)"`
+                    | label_format actor=`{{ or .impersonatedUser_username .user_username }}`
+                    | actor="system:serviceaccount:cnpg-system:cnpg-manager"
+                    | verb=~"create|update|patch|delete|deletecollection"
+                    | objectRef_name=~"cnpg-(mutating|validating)-webhook-configuration"
+                  [5m] offset 5m
+                )
+              ) > 0
+              unless on()
+              (count_over_time({namespace="cnpg-system"} |= "Updated current TLS certificate" [15m]) > 0)
+            labels: { page: "true", severity: critical, source: k8s-audit-watch }
+            annotations:
+              summary: "{{ $labels.actor }} {{ $labels.verb }} {{ $labels.objectRef_resource }} {{ $labels.objectRef_name }} from {{ $labels.src }} x{{ $value }} with no CNPG certificate renewal next to it"
           # Listing secrets returns every value at once; the get-based rules above skip list.
           # Controllers that list as part of their job are allowlisted (7-day replay); the owner
           # gets an info line, anyone else (break-glass admin included) is critical.
