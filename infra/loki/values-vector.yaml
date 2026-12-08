@@ -195,7 +195,7 @@ customConfig:
         . = compact({ "source": "pods", "family": family, "timestamp": .timestamp, "stream": .stream,
                       "namespace": .namespace, "pod": .pod, "container": .container, "node": .node,
                       "event": safe }, recursive: true)
-    # Loki gets the raw line stamped with requestReceivedTimestamp.
+    # Stamped with stageTimestamp, since a long watch logs its end hours after requestReceivedTimestamp and Loki rejects lines older than 1h.
     audit_labels:
       type: remap
       inputs: [audit]
@@ -204,7 +204,7 @@ customConfig:
         .node = get_env_var!("VECTOR_SELF_NODE_NAME")
         ev, err = parse_json(.message)
         if err == null {
-          ts, terr = parse_timestamp(ev.requestReceivedTimestamp, "%+")
+          ts, terr = parse_timestamp(ev.stageTimestamp, "%+")
           if terr == null { .timestamp = ts }
         }
         del(.file)
