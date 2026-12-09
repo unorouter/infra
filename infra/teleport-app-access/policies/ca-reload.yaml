@@ -59,6 +59,10 @@ spec:
         spec:
           serviceAccountName: ca-reload
           restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: {type: RuntimeDefault}
           containers:
             - name: check
               image: alpine/k8s:1.37.2@sha256:dcb7185e112a453aa72f426754849a97357727ef8f40168fb208c8cf59952042
@@ -74,6 +78,9 @@ spec:
                   if [ -n "$changed" ] && [ -n "$started" ] && [ "$changed" \> "$started" ]; then
                     kubectl rollout restart statefulset/teleport-app-access
                   fi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: {drop: [ALL]}
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { memory: 128Mi }
