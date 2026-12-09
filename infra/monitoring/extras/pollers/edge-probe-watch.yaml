@@ -332,9 +332,12 @@ data:
         loud = [(r, n) for r in sweeps for hit, n in [suspicious(r)] if hit]
         if loud:
             import notify
-            notify.alert("EdgeProbeSweep", severity="warning", ttl=1800, summary="; ".join(
-                f"{r['ip']} ({net(r, 30)}): {r['requests']} req, {len(r['hosts'])} hosts, {n} at internal addresses, "
-                f"{r['payload']} payload, {r['tamper']} auth tampering, {r['unknown_host']} unknown host, {r['passed'].get('n', 0)} past the edge" for r, n in loud[:5]))
+            # Fixed text per address, so the next runs refresh one alert instead of posting a new one.
+            # Two scanners sweeping around the clock were 95% of 625 posts in 14 days (2026-12-09).
+            for r, n in loud[:5]:
+                notify.alert("EdgeProbeSweep", severity="warning", ttl=86400, summary=(
+                    f"{r['ip']} ({net(r, 30)}) is sweeping the edge for internal addresses, payloads or auth tampering. "
+                    "Counts per window are in the edge-probe-watch job log."))
         seen = signins(f(start), f(end))
         # one address and an operator's own GitHub login next to it is the operator signing in;
         # several addresses, or a session without a fresh login, stay a warning

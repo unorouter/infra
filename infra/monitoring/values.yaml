@@ -346,6 +346,8 @@ defaultRules:
     KubePdbNotEnoughHealthyPods: true
     TargetDown: true
     KubeJobFailed: true
+    # fires whenever requests exceed what two of the three nodes hold (68% of all, 2026-12-09), a known state
+    KubeMemoryOvercommit: true
   rules:
     # disabled to match the components turned off above
     kubeSchedulerAlerting: false

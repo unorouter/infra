@@ -151,6 +151,14 @@ spec:
             value: "https://(www\\.)?unorouter\\.com.*"
         groupWait: 10s
         repeatInterval: 1h
+      # One post per scanning address a day, while the poller keeps refreshing its alert.
+      - receiver: discord
+        matchers:
+          - name: alertname
+            value: EdgeProbeSweep
+        groupBy: [alertname, digest]
+        groupWait: 1m
+        repeatInterval: 24h
       - receiver: discord
         matchers:
           - name: severity
