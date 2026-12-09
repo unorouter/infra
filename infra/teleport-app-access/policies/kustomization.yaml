@@ -4,3 +4,4 @@ namespace: teleport-agent
 resources:
   - networkpolicies.yaml
   - jwt-echo.yaml
+  - ca-reload.yaml

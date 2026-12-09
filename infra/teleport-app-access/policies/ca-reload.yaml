@@ -1,0 +1,90 @@
+# Teleport reads ca_cert_file only at startup. CNPG renews the newapi-pg CA every 90 days and ESO
+# mirrors it here, but the agent keeps the old copy in memory until it expires and then refuses the
+# database (2026-12-09). This job restarts the agent when the mirror changed after the agent started.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ca-reload
+  namespace: teleport-agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ca-reload
+  namespace: teleport-agent
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [newapi-pg-server-ca]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    resourceNames: [teleport-app-access-0]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    resourceNames: [teleport-app-access]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ca-reload
+  namespace: teleport-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ca-reload
+subjects:
+  - kind: ServiceAccount
+    name: ca-reload
+    namespace: teleport-agent
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ca-reload
+  namespace: teleport-agent
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels: {app: ca-reload}
+        spec:
+          serviceAccountName: ca-reload
+          restartPolicy: Never
+          containers:
+            - name: check
+              image: alpine/k8s:1.37.2@sha256:dcb7185e112a453aa72f426754849a97357727ef8f40168fb208c8cf59952042
+              command:
+                - sh
+                - -euc
+                - |
+                  changed=$(kubectl get secret newapi-pg-server-ca --show-managed-fields -o json |
+                    jq -r '[.metadata.managedFields[] | select(.fieldsV1["f:data"]) | .time] | max // ""')
+                  started=$(kubectl get pod teleport-app-access-0 -o json |
+                    jq -r '[.status.containerStatuses[].state.running.startedAt // empty] | min // ""')
+                  echo "ca changed $changed, agent started $started"
+                  if [ -n "$changed" ] && [ -n "$started" ] && [ "$changed" \> "$started" ]; then
+                    kubectl rollout restart statefulset/teleport-app-access
+                  fi
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ca-reload
+  namespace: teleport-agent
+spec:
+  endpointSelector:
+    matchLabels: {app: ca-reload}
+  egress:
+    - toEntities: [host, remote-node, kube-apiserver]
