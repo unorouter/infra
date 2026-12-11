@@ -119,7 +119,7 @@ spec:
                   value: http://kps-alertmanager.monitoring.svc:9093
                 # hostnames as the tailnet reports them; a new node goes here in the same commit
                 - name: EXPECTED_DEVICES
-                  value: arch-laptop,netcup-don,unorouter-node11,unorouter-node12,unorouter-node13
+                  value: arch-laptop,DESKTOP-F699CEU,netcup-don,unorouter-node11,unorouter-node12,unorouter-node13
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { memory: 128Mi }
