@@ -61,6 +61,8 @@ spec:
         RCLONE_CONFIG_HZ_SECRET_ACCESS_KEY: "{{ .hz_sk }}"
         CRYPT_PASSWORD: "{{ .crypt_password }}"
         CRYPT_SALT: "{{ .crypt_salt }}"
+        RCLONE_CONFIG_CR_PASSWORD: "{{ .crypt_password_obscured }}"
+        RCLONE_CONFIG_CR_PASSWORD2: "{{ .crypt_salt_obscured }}"
         AUTH_KEY: "{{ .gw_id }},{{ .gw_secret }}"
   data:
     - secretKey: hz_ak
@@ -71,6 +73,10 @@ spec:
       remoteRef: { key: backup-encryption, property: crypt_password }
     - secretKey: crypt_salt
       remoteRef: { key: backup-encryption, property: crypt_salt }
+    - secretKey: crypt_password_obscured
+      remoteRef: { key: backup-encryption, property: crypt_password_obscured }
+    - secretKey: crypt_salt_obscured
+      remoteRef: { key: backup-encryption, property: crypt_salt_obscured }
     - secretKey: gw_id
       remoteRef: { key: s3gw, property: ACCESS_KEY_ID }
     - secretKey: gw_secret
