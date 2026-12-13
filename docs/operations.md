@@ -80,9 +80,9 @@ a Keeper majority all drop out and rows wait in the spool. Parts older than 30 d
   the memory tracker and stopped inserts (2026-10-04/05, found with jemalloc heap profiles).
 - The config is subPath mounted and the pool sizes are read once: bump `config-rev` on the pod
   template with every ConfigMap change so the replicas roll.
-- Query: `kubectl -n databases exec -it clickhouse-0 -- clickhouse-client --user reader
-  --password "$CH_READER_PASSWORD"`, or the Teleport app `clickhouse` (`tsh proxy app
-  clickhouse --port 18123`). Backup and restore: `docs/dr.md` "ClickHouse".
+- Query: `chq "<sql>"` on the operator workstation, which goes through the Teleport app
+  `clickhouse` (user unit `tsh-clickhouse`, `tsh proxy app clickhouse --port 18123`) with the
+  `reader` login. Never `kubectl exec` for data. Backup and restore: `docs/dr.md` "ClickHouse".
 
 ## Encryption at rest
 
