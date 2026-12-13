@@ -258,6 +258,23 @@ data:
             labels: { severity: warning, source: loki }
             annotations:
               summary: "{{ $value }} different addresses got errors from teleport.unorouter.com in 15 minutes (distributed scan, each under the per-address limits). Who: Loki {app=\"cf-http\", host=\"teleport.unorouter.com\"}"
+          # The operator routes (admin APIs, Redis, S3, secrets, deploys, logs) are meant for one
+          # person. A session by anyone else on them is worth a look, whatever their team grants.
+          - alert: TeleportAppSessionByOther
+            expr: >-
+              sum by (user, app_name) (
+                count_over_time(
+                  {namespace="teleport", container="teleport", pod=~"teleport-auth.*"}
+                    |= `"event":"app.session.start"`
+                    | json user="user", app_name="app_name"
+                    | user!="0-don"
+                    | app_name=~"newapi|bot|uno-import|s3|redis-.*|openbao|openbao-jwt|argocd|clickhouse"
+                  [5m]
+                )
+              ) > 0
+            labels: { severity: warning, source: loki }
+            annotations:
+              summary: "{{ $labels.user }} opened the Teleport route {{ $labels.app_name }} x{{ $value }}"
           # pgaudit sees only the role; this line names the person behind a write-capable session.
           # Any session on bot-pg counts too, since its reader sees private Discord threads.
           - alert: TeleportDbAdminSession
