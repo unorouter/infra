@@ -58,14 +58,16 @@ spec:
         groupInterval: 1m
         repeatInterval: 10m
         continue: true
-      # The operator's own Teleport identity echoing its routine work (exec, kube changes, secret
-      # listings, dbadmin sessions, OpenBao reads) was about 300 info posts a week. A stolen
+      # The operator's own Teleport identity echoing its routine work (kube changes, secret
+      # listings, dbadmin sessions, OpenBao reads) was about 300 info posts a week. Exec, attach
+      # and port-forward post again since 2026-12-13: data has Teleport routes, so each one is rare
+      # and worth a line. A stolen
       # session shows at sign-in (TeleportLogins, TeleportSignin, failed logins stay), and the
       # break-glass `admin` identity keeps paging, so only these info echoes are dropped.
       - receiver: "null"
         matchers:
           - { name: severity, value: info }
-          - { name: alertname, matchType: "=~", value: "K8sPodExec|K8sUnexpectedAccess|K8sSecretList" }
+          - { name: alertname, matchType: "=~", value: "K8sUnexpectedAccess|K8sSecretList" }
           - { name: actor, value: 0-don }
       - receiver: "null"
         matchers:

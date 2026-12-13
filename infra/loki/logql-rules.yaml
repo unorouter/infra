@@ -356,7 +356,6 @@ data:
                     | actor!~"system:.*"
                     | actor="0-don"
                     | objectRef_subresource=~"exec|attach|portforward"
-                    | (objectRef_subresource!="portforward" or objectRef_name!~"new-api-(master|slave)-.+|s3-gateway-[0-9]+")
                   [5m]
                 )
               ) > 0
