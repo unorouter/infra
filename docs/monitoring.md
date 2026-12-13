@@ -111,6 +111,11 @@ per-IP auto-ban catches single-source floods. Details: `incidents/2026-09-03-l7-
   cannot, so those paths are skipped or blocked, never challenged (9,345 silent failures in one
   day before this rule).
 - Pro until 2027-09. Downgrade day: `CF_PLAN=free ./apply.sh`.
+- Challenge rules skip verified bots (`cf.client.bot`) and Google's own fetchers (a Google user agent
+  from AS15169 only, AS396982 is GCP customer space full of spoofed Google agents). Search
+  Console counts a challenged crawl as "other 4XX".
+- Zone setting `email_obfuscation` is off (set by API 2026-12-13). Its decoder script was render
+  blocking on every page and the site shows the support address in plain `mailto:` links.
 - **After every rule change**: allowlist checks from the incident report, then `./mitigations.py
   <hours>`. A webhook sender, CLI client or OPTIONS preflight in that list is a false positive.
 - Header-name checks must use `lower(http.request.headers.names[*])`.
