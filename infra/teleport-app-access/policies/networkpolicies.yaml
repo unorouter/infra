@@ -60,6 +60,23 @@ spec:
       toPorts:
         - ports: [{ port: "8123", protocol: TCP }]
     - toEndpoints:
+        - matchLabels: { io.kubernetes.pod.namespace: services, app: new-api }
+      toPorts:
+        - ports: [{ port: "3000", protocol: TCP }]
+    - toEndpoints:
+        - matchLabels: { io.kubernetes.pod.namespace: services, app: unorouter-bot }
+        - matchLabels: { io.kubernetes.pod.namespace: uno-import, app: uno-import }
+      toPorts:
+        - ports: [{ port: "4000", protocol: TCP }]
+    - toEndpoints:
+        - matchLabels: { io.kubernetes.pod.namespace: s3-gateway, app: s3-gateway }
+      toPorts:
+        - ports: [{ port: "8443", protocol: TCP }]
+    - toEndpoints:
+        - matchLabels: { io.kubernetes.pod.namespace: services, app: newapi-redis-ha }
+      toPorts:
+        - ports: [{ port: "6379", protocol: TCP }]
+    - toEndpoints:
         - matchLabels: { app: jwt-echo }
       toPorts:
         - ports: [{ port: "8080", protocol: TCP }]
