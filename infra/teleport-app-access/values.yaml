@@ -43,9 +43,12 @@ extraVolumes:
     secret:
       secretName: newapi-pg-server-ca
       items: [{ key: ca.crt, path: ca.crt }]
+  # optional: a missing CA mirror only breaks this one database, never the whole agent
+  # (required, it held every Teleport route down on 2026-12-13 until the mirror existed)
   - name: bot-pg-server-ca
     secret:
       secretName: bot-pg-server-ca
+      optional: true
       items: [{ key: ca.crt, path: ca.crt }]
 extraVolumeMounts:
   - name: newapi-pg-server-ca
