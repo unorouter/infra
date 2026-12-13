@@ -33,6 +33,8 @@ alertmanager:
         resolveTimeout: 5m
 
 grafana:
+  # pinned past the chart default for the brotli fix (KEV notice), renovate moves it on
+  image: { tag: "13.2.8", sha: "21cd774902828eb975f41b9364031b109bddd60f497f7372162eb7727aaccbc4" }
   nodeSelector:
     unorouter.com/monitoring: "true"
   # Velero PV backup is opt in; dashboards come from git, this keeps user preferences and annotations.
