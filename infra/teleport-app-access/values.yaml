@@ -27,15 +27,32 @@ databases:
     tls:
       mode: verify-full
       ca_cert_file: /etc/teleport-tls-db/newapi-pg/ca.crt
+  # The bot's database (Discord message log, tickets, coins). env=bot, so only the
+  # bot-db-reader role (admins team) matches it, never the readonly tier.
+  - name: bot-pg
+    uri: bot-pg-rw.databases.svc.cluster.local:5432
+    protocol: postgres
+    static_labels:
+      env: bot
+    tls:
+      mode: verify-full
+      ca_cert_file: /etc/teleport-tls-db/bot-pg/ca.crt
 
 extraVolumes:
   - name: newapi-pg-server-ca
     secret:
       secretName: newapi-pg-server-ca
       items: [{ key: ca.crt, path: ca.crt }]
+  - name: bot-pg-server-ca
+    secret:
+      secretName: bot-pg-server-ca
+      items: [{ key: ca.crt, path: ca.crt }]
 extraVolumeMounts:
   - name: newapi-pg-server-ca
     mountPath: /etc/teleport-tls-db/newapi-pg
+    readOnly: true
+  - name: bot-pg-server-ca
+    mountPath: /etc/teleport-tls-db/bot-pg
     readOnly: true
 
 # routing is by Host header: browser hits <public_addr>, proxy matches it to the app, forwards

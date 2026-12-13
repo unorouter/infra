@@ -1,0 +1,13 @@
+# Read-only Teleport route to the bot database (tsh db connect bot-pg). The postgres side is the
+# cert-only `reader` role with pg_read_all_data in unorouter-bot k8s/pg.yaml. Admins team only.
+apiVersion: resources.teleport.dev/v1
+kind: TeleportRoleV7
+metadata:
+  namespace: teleport
+  name: bot-db-reader
+spec:
+  allow:
+    db_labels:
+      env: bot
+    db_names: ["unorouter-bot-db"]
+    db_users: ["reader"]

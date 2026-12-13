@@ -1,7 +1,7 @@
 # Pod isolation for the Postgres clusters. Default-deny for every pod here; each CNPG cluster
 # gets its own allow set so bot-pg, newapi-pg and teleport-pg cannot even talk to each other. Ingress:
 # 5432 from the application pods that own the database (plus Teleport database access for
-# newapi-pg), 8000 (instance manager) from the kubelet probes and the CNPG operator, 9187
+# newapi-pg and bot-pg), 8000 (instance manager) from the kubelet probes and the CNPG operator, 9187
 # from Prometheus, and the cluster's own instances on 5432 (replication) and 8000 (status).
 # Egress: DNS, the API server (the instance manager watches its own resources; the local
 # node's API server shows up as the host identity, hence both entities), the cluster's
@@ -76,6 +76,7 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels: { io.kubernetes.pod.namespace: services, app: unorouter-bot }
+        - matchLabels: { io.kubernetes.pod.namespace: teleport-agent, app: teleport-app-access }
         - matchLabels: { cnpg.io/cluster: bot-pg, cnpg.io/podRole: instance }
         # a joining replica (pg_basebackup) carries jobRole, not podRole
         - matchLabels: { cnpg.io/cluster: bot-pg, cnpg.io/jobRole: join }

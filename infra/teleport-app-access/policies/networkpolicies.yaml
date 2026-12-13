@@ -52,6 +52,7 @@ spec:
         - ports: [{ port: "8000", protocol: TCP }]
     - toEndpoints:
         - matchLabels: { io.kubernetes.pod.namespace: databases, cnpg.io/cluster: newapi-pg, cnpg.io/podRole: instance }
+        - matchLabels: { io.kubernetes.pod.namespace: databases, cnpg.io/cluster: bot-pg, cnpg.io/podRole: instance }
       toPorts:
         - ports: [{ port: "5432", protocol: TCP }]
     - toEndpoints:
