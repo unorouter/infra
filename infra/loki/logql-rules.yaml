@@ -258,7 +258,8 @@ data:
             labels: { severity: warning, source: loki }
             annotations:
               summary: "{{ $value }} different addresses got errors from teleport.unorouter.com in 15 minutes (distributed scan, each under the per-address limits). Who: Loki {app=\"cf-http\", host=\"teleport.unorouter.com\"}"
-          # pgaudit sees only the role; this line names the person behind a write-capable session
+          # pgaudit sees only the role; this line names the person behind a write-capable session.
+          # Any session on bot-pg counts too, since its reader sees private Discord threads.
           - alert: TeleportDbAdminSession
             expr: >-
               sum by (user, db_user, db_service, db_name) (
@@ -266,7 +267,7 @@ data:
                   {namespace="teleport", container="teleport", pod=~"teleport-auth.*"}
                     |= `"event":"db.session.start"`
                     | json
-                    | db_user=~"dbadmin|postgres"
+                    | (db_user=~"dbadmin|postgres" or db_service="bot-pg")
                   [5m]
                 )
               ) > 0

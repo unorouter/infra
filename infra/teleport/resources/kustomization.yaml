@@ -4,6 +4,7 @@ kind: Kustomization
 # the two Kubernetes RBAC objects bind the groups those roles inject. No namespace: here on
 # purpose, the debuggers Role lives in services.
 resources:
+  - bot-db-reader-role.yaml
   - github-connector.yaml
   - grafana-viewer-role.yaml
   - kube-admin-role.yaml
