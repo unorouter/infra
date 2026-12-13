@@ -1,11 +1,16 @@
 # Access and break-glass
 
-Daily work is a named, expiring session. Nothing standing lives on a laptop.
+Daily work is a named, expiring session. Nothing standing lives on a laptop. Data only moves through
+these Teleport routes; `kubectl exec`, `port-forward` and `logs` are not a way to reach data. A missing
+route gets added to `infra/teleport-app-access/values.yaml` with its network paths both ways. Every
+session is in the Teleport audit, and `TeleportAppSessionByOther` / `TeleportDbAdminSession` post the
+ones not opened by the operator.
 
 | Need | How | Expires |
 | --- | --- | --- |
 | kubectl | `KUBECONFIG=~/.kube/teleport-unorouter.yaml` (user unit `tsh-kube`: `tsh proxy kube --port 18443 unorouter`) | 12 h |
-| Postgres | `tsh db login newapi-pg --db-user dbadmin\|reader --db-name newapi`, then `tsh db connect newapi-pg` | 12 h |
+| Postgres | `tsh db login newapi-pg --db-user dbadmin\|reader --db-name newapi`, then `tsh db connect newapi-pg`; bot DB read only via `tsh db connect bot-pg --db-user reader --db-name unorouter-bot-db` | 12 h |
+| Internal APIs | `tsh proxy app <name> --port <local>` as user units: `newapi` 13000 (gateway admin API, new-api-sync), `bot` 14000, `uno-import` 14100, `s3` 19443 (TCP, TLS end to end), `redis-0..2` 16379 to 16381 (TCP, `unoredis` picks the master) | 12 h |
 | OpenBao | `./scripts/bao.sh login` (reader) or `login admin` (writes); trades the Teleport session for a token via `auth/jwt-teleport` (bound to the `kube-admin` Teleport role); `BAO_ADDR=http://127.0.0.1:18200` (unit `tsh-openbao`) | 24 h / 1 h |
 | Logs | `logcli` with `LOKI_ADDR=http://127.0.0.1:18300/api/datasources/proxy/uid/loki` (unit `tsh-grafana`); Teleport audits each query as you | 12 h |
 | Node | `talosctl -n <tailnet ip> dashboard\|logs\|etcd status`, `TALOSCONFIG=talos/clusterconfig/talosconfig` (rendered, never committed) | 1 year |
