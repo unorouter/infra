@@ -248,3 +248,17 @@ spec:
         - matchLabels: { io.kubernetes.pod.namespace: glitchtip, app: glitchtip }
       toPorts:
         - ports: [{ port: "8000", protocol: TCP }]
+---
+# HTML purge after each site deploy (unorouter k8s/edge-purge.yaml): out only to the Cloudflare API.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: edge-purge
+  namespace: services
+spec:
+  endpointSelector:
+    matchLabels: { app: edge-purge }
+  egress:
+    - toEntities: [world]
+      toPorts:
+        - ports: [{ port: "443", protocol: TCP }]
