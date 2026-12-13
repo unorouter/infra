@@ -8,6 +8,7 @@ resources:
   - networkpolicies.yaml
   - eso-pg-s3.yaml
   - app-scope.yaml
+  - teleport-ca-reader.yaml
   - postgres/dr-drill.yaml
   - postgres/ip-retention.yaml
   - postgres/teleport-pg.yaml
