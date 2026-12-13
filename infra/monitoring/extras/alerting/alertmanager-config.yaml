@@ -161,6 +161,17 @@ spec:
         groupBy: [alertname, digest]
         groupWait: 1m
         repeatInterval: 24h
+      # Each sign-in is its own group: in one shared group every new address re-sent the ones
+      # already posted (2026-12-04 scan, the same refusals twice).
+      - receiver: discord
+        matchers:
+          - name: alertname
+            value: TeleportSignin
+          - name: severity
+            value: warning
+        groupBy: [alertname, digest]
+        groupWait: 30s
+        repeatInterval: 12h
       - receiver: discord
         matchers:
           - name: alertname
