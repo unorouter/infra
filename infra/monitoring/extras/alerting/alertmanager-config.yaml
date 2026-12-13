@@ -161,6 +161,13 @@ spec:
         repeatInterval: 24h
       - receiver: discord
         matchers:
+          - name: alertname
+            value: InvalidCredentialReplayed
+        groupBy: [alertname, first_seen]
+        groupWait: 1m
+        repeatInterval: 24h
+      - receiver: discord
+        matchers:
           - name: severity
             value: warning
         groupWait: 5m

@@ -190,20 +190,22 @@ spec:
     # stuffing. See the metric for why "foreign" means "no root 2FA login".
     - name: newapi.security.invalidcreds
       rules:
-        # One alert per address and path, not per token: a guesser sends a new token on
-        # every request, and per-token alerts posted about 5,000 times in an hour on
-        # 2026-11-03 until the Discord webhook failed.
+        # One alert per address, not per token or path: a guesser sends a new token on every
+        # request, and per-token alerts posted about 5,000 times in an hour on 2026-11-03 until
+        # the Discord webhook failed. keep_firing_for plus the 24h route makes it one post per
+        # address a day (83 posts in the week to 2026-12-13, mostly the same few addresses).
         - alert: InvalidCredentialReplayed
           expr: >-
-            count by (first_seen, top_path) (
+            count by (first_seen) (
               cnpg_newapi_invalid_credentials_spread_distinct_ips >= 2
               or cnpg_newapi_invalid_credentials_spread_admin_paths > 0
               or cnpg_newapi_invalid_credentials_spread_count >= 10
             )
           for: 0m
+          keep_firing_for: 24h
           labels: { severity: warning }
           annotations:
-            summary: "{{ $value }} dead credential(s) from {{ $labels.first_seen }} in 15m, mostly on {{ $labels.top_path }}"
+            summary: "dead credentials from {{ $labels.first_seen }}{{ with printf `cnpg_newapi_invalid_credentials_spread_count{first_seen=\"%s\"}` $labels.first_seen | query }}, mostly on {{ (first .).Labels.top_path }}{{ end }}"
             description: >-
               Rejected tokens tried from more than one address, against admin routes, or ten
               times in 15m, counted per first address and path. An expired dashboard session
