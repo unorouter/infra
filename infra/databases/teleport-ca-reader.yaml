@@ -1,0 +1,30 @@
+# Lets ESO in teleport-agent read the CNPG server CAs it mirrors for the Teleport agent's
+# verify-full connections (teleport-app-access/externalsecrets.yaml). Lives in this app because
+# app-scope.yaml admits non-CNPG kinds in databases only from the databases and monitoring apps.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: read-newapi-pg-ca
+  namespace: databases
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [newapi-pg-ca, bot-pg-ca]
+    verbs: [get, list, watch]
+  - apiGroups: [authorization.k8s.io]
+    resources: [selfsubjectrulesreviews]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: eso-db-ca-reader
+  namespace: databases
+subjects:
+  - kind: ServiceAccount
+    name: eso-db-ca-reader
+    namespace: teleport-agent
+roleRef:
+  kind: Role
+  name: read-newapi-pg-ca
+  apiGroup: rbac.authorization.k8s.io
