@@ -372,6 +372,15 @@ data:
             print(json.dumps(r, separators=(",", ":")), flush=True)
         if seen:
             import notify
+            # A distributed scan sends bare callbacks from many addresses at once (2026-12-04: 35 home
+            # addresses in 20 minutes). Three or more in one window become a single line.
+            forged = [r for r in seen if r["callbacks"] and not r["logins"] and not refused and not r.get("started")]
+            if len(forged) >= 3:
+                nets = sorted({net(r, 25) for r in forged})
+                notify.alert("TeleportSignin", severity="warning", ttl=3600, summary=
+                    f"{len(forged)} addresses sent GitHub callbacks with no login start (a scan of the callback "
+                    f"URL). Nobody got in. Networks: {'; '.join(nets[:6])}{' and more' if len(nets) > 6 else ''}")
+                seen = [r for r in seen if r not in forged]
             for r in seen:
                 where = f"{r['ip']} ({net(r, 40)})"
                 mine = r["logins"]
