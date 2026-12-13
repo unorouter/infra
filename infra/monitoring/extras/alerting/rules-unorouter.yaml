@@ -107,6 +107,15 @@ spec:
           annotations:
             summary: "{{ $labels.deployment }} has ZERO ready replicas"
             description: "Revenue service is down."
+        # Every operator route (kubectl, databases, logs, secrets) runs through this one agent. On
+        # 2026-12-13 it sat in ContainerCreating for 13 minutes on a missing CA mount before any
+        # alert fired, because crash loop alerts need a started container. Discord only.
+        - alert: TeleportAgentNotReady
+          expr: kube_statefulset_status_replicas_ready{namespace="teleport-agent",statefulset="teleport-app-access"} < 1
+          for: 3m
+          labels: { severity: critical }
+          annotations:
+            summary: "Teleport agent has no ready pod: kubectl, tsh db, Grafana, OpenBao and every other operator route is down (break-glass: scripts/dr.sh kubeconfig)"
         - alert: SideDeploymentNoReplicas
           expr: kube_deployment_status_replicas_available{namespace="uno-import",deployment=~"uno-import.*"} == 0
           for: 15m

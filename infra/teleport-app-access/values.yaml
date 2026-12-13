@@ -111,6 +111,39 @@ apps:
     uri: http://jwt-echo.teleport-agent.svc.cluster.local:80
     public_addr: openbao-jwt.unorouter.com
     labels: { env: internal }
+  # Operator routes that used to be kubectl port-forwards or execs (2026-12-13). No DNS records:
+  # each is reached through `tsh proxy app <name> --port <local>`, a systemd user unit per tunnel.
+  # The gateway's admin API for the laptop's new-api-sync (local 13000).
+  - name: newapi
+    uri: http://new-api.services.svc.cluster.local:3000
+    public_addr: newapi.unorouter.com
+    labels: { env: internal }
+  # The bot's internal HTTP API (rewards, health), local 14000.
+  - name: bot
+    uri: http://unorouter-bot.services.svc.cluster.local:4000
+    public_addr: bot-api.unorouter.com
+    labels: { env: internal }
+  # uno-import's API, local 14100.
+  - name: uno-import
+    uri: http://uno-import.uno-import.svc.cluster.local:4000
+    public_addr: uno-import.unorouter.com
+    labels: { env: internal }
+  # The S3 gateway as raw TCP, so TLS and SigV4 stay end to end (an HTTP app would rewrite Host
+  # and break the signature). Local 19443 with s3.unorouter.com pointed at 127.0.0.1.
+  - name: s3
+    uri: tcp://s3-gateway.s3-gateway.svc.cluster.local:443
+    labels: { env: internal }
+  # Redis per pod, since Sentinel moves the master: local 16379 to 16381, scripts/redis.sh
+  # asks each for ROLE and connects to the master.
+  - name: redis-0
+    uri: tcp://newapi-redis-ha-0.newapi-redis-ha.services.svc.cluster.local:6379
+    labels: { env: internal }
+  - name: redis-1
+    uri: tcp://newapi-redis-ha-1.newapi-redis-ha.services.svc.cluster.local:6379
+    labels: { env: internal }
+  - name: redis-2
+    uri: tcp://newapi-redis-ha-2.newapi-redis-ha.services.svc.cluster.local:6379
+    labels: { env: internal }
 
 # single node, no HA yet
 highAvailability:

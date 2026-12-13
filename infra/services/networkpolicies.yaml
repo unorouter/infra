@@ -33,6 +33,7 @@ spec:
         - matchLabels: { app: new-api-sync-weekly }
         - matchLabels: { app: unorouter-mcp }
         - matchLabels: { io.kubernetes.pod.namespace: monitoring, app: audit-canary }
+        - matchLabels: { io.kubernetes.pod.namespace: teleport-agent, app: teleport-app-access }
       toPorts:
         - ports: [{ port: "3000", protocol: TCP }]
     - fromEntities: [host]
@@ -126,6 +127,7 @@ spec:
         - matchLabels: { io.kubernetes.pod.namespace: cloudflared, app: cloudflared }
         - matchLabels: { app: unorouter }
         - matchLabels: { app: new-api }
+        - matchLabels: { io.kubernetes.pod.namespace: teleport-agent, app: teleport-app-access }
       toPorts:
         - ports: [{ port: "4000", protocol: TCP }]
     - fromEntities: [host]
@@ -220,6 +222,10 @@ spec:
         - ports:
             - { port: "6379", protocol: TCP }
             - { port: "26379", protocol: TCP }
+    - fromEndpoints:
+        - matchLabels: { io.kubernetes.pod.namespace: teleport-agent, app: teleport-app-access }
+      toPorts:
+        - ports: [{ port: "6379", protocol: TCP }]
   egress:
     - toEndpoints:
         - matchLabels: { app: newapi-redis-ha }

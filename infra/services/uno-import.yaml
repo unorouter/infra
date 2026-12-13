@@ -114,6 +114,7 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels: { io.kubernetes.pod.namespace: cloudflared, app: cloudflared }
+        - matchLabels: { io.kubernetes.pod.namespace: teleport-agent, app: teleport-app-access }
       toPorts:
         - ports: [{ port: "4000", protocol: TCP }]
     - fromEntities: [host]
