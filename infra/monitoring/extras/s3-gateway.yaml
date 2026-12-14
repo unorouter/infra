@@ -153,7 +153,9 @@ spec:
                 [ -d "$d" ] || continue; n=$(basename "$d");
                 rm -f /tmp/missing;
                 rclone check --one-way --size-only --exclude "unorouter-loki/**" --exclude "**/.rclone_temp_multipart_*" --missing-on-dst /tmp/missing -q "$d" cr:;
+                recent=$(while read -r f; do find "$d$f" -mtime -7 2>/dev/null; done < /tmp/missing 2>/dev/null | head -n 1);
                 if [ -f /tmp/missing ] && [ ! -s /tmp/missing ]; then rm -rf "$d" "/cache/vfsMeta/$n"; echo "s3-gateway: dropped stale cache $n";
+                elif [ -f /tmp/missing ] && [ -z "$recent" ]; then rm -rf "$d" "/cache/vfsMeta/$n"; echo "s3-gateway: dropped stale cache $n, its missing files are all older than 7 days (gone to bucket retention):"; cat /tmp/missing;
                 else echo "s3-gateway: kept stale cache $n, files missing in the bucket:"; cat /tmp/missing; fi;
               done;
               exec rclone serve s3 cr:
