@@ -55,10 +55,12 @@ spec:
           annotations:
             summary: "{{ $value | humanize }} requests a second through the tunnels (404s left out), over 3x a week and a day ago"
             description: "L7 flood signature. edge-mode switches the zone to attack mode; it switches back 30 min after this resolves."
-        # Normal is 150 to 250 packets a second, single minute peaks near 700.
+        # Normal was 150 to 250 packets a second until 2026-12-15, when visitors doubled and the
+        # normal level moved to 370 to 650 with peaks near 760. 700 then switched attack mode on
+        # for ordinary traffic and challenged real visitors. The 2026-12-06 flood ran at 3,461.
         - alert: EdgeOriginFlood
           expr: |
-            edge:site_rx_packets:rate2m > 700
+            edge:site_rx_packets:rate2m > 1500
             and edge:site_rx_packets:rate2m > 3 * clamp_max(edge:site_rx_packets:baseline, 300)
           for: 1m
           labels: { severity: critical }
