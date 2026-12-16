@@ -185,6 +185,14 @@ Reviews keep finding these. They are decisions, not gaps.
   (exec dumped pod environments).
 - **Only bot-pg gets the monthly restore drill.** newapi-pg is 20 GB and a restore would load a
   node and the s3-gateway for too long. Both use the same barman path through the gateway.
+- **Velero stays** for the two volumes nothing else covers: Grafana and the uno-import browser
+  profile (logged in sessions that cannot be rebuilt from git).
+- **Dex stays next to Teleport.** ArgoCD and GlitchTip only speak OIDC, and Teleport Community
+  is not an OIDC provider. Grafana and OpenBao use the Teleport JWT instead.
+- **Loki is one pod.** Replication would need more components than one person should run. LokiDown
+  reports it, and the security rules come back with it.
+- **Tetragon** records every caller of the Talos API since the 2026-09-29 incident and pages on a
+  foreign one. Keep it to the two policies.
 - **glitchtip-pg has one instance and no backup.** Error events rebuild from new traffic
   (comment in `glitchtip-pg.yaml`).
 
