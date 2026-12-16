@@ -56,7 +56,7 @@ data:
                   [5m]
                 )
               ) > 0
-            labels: { page: "true", severity: critical, source: loki, burn_in: "until-2026-10-11" }
+            labels: { page: "true", severity: critical, source: loki }
             annotations:
               summary: "audit guard refused {{ $labels.record_user_name }} from {{ $labels.src }} on {{ $labels.pod }} x{{ $value }} (5m)"
 
@@ -225,7 +225,7 @@ data:
                   [5m]
                 )
               ) > 0
-            labels: { page: "true", severity: critical, source: loki, burn_in: "until-2026-10-11" }
+            labels: { page: "true", severity: critical, source: loki }
             annotations:
               summary: "Teleport {{ $labels.event }} by {{ $labels.node_name }} with token {{ $labels.token_name }} ({{ $labels.method }})"
           - alert: TeleportLoginFailed
@@ -340,7 +340,7 @@ data:
           # Silence means every K8s* rule here is blind.
           - alert: K8sAuditLogSilent
             expr: absent_over_time({job="k8s-audit"}[15m])
-            labels: { severity: critical, source: loki, burn_in: "until-2026-10-11" }
+            labels: { severity: critical, source: loki }
             annotations:
               summary: "no Kubernetes audit lines for 15m: every K8s* alert is blind"
           - alert: K8sPodExec
@@ -547,7 +547,7 @@ data:
                   [5m]
                 )
               ) > 0
-            labels: { page: "true", severity: critical, source: k8s-audit-watch, burn_in: "until-2026-10-11" }
+            labels: { page: "true", severity: critical, source: k8s-audit-watch }
             annotations:
               summary: "{{ $labels.actor }} {{ $labels.verb }} {{ $labels.objectRef_resource }}/{{ $labels.objectRef_subresource }} {{ $labels.objectRef_namespace }}/{{ $labels.objectRef_name }} from {{ $labels.src }} x{{ $value }}"
           # The CNPG operator writes its renewed webhook certificate into its own two webhook
@@ -592,7 +592,7 @@ data:
                   [5m]
                 )
               ) > 0
-            labels: { page: "true", severity: critical, source: k8s-audit-watch, burn_in: "until-2026-10-11" }
+            labels: { page: "true", severity: critical, source: k8s-audit-watch }
             annotations:
               summary: "{{ $labels.actor }} listed every secret in {{ $labels.ns }} from {{ $labels.src }} x{{ $value }}"
           - alert: K8sSecretList
@@ -628,7 +628,7 @@ data:
                   [5m]
                 )
               ) > 0
-            labels: { page: "true", severity: critical, source: k8s-audit-watch, burn_in: "until-2026-10-11" }
+            labels: { page: "true", severity: critical, source: k8s-audit-watch }
             annotations:
               summary: "{{ $labels.actor }} used the kube API with {{ $labels.ua }} from {{ $labels.src }} x{{ $value }}"
           # A system:masters client cert from anywhere but the node mesh, the nodes themselves
@@ -668,7 +668,7 @@ data:
                   [5m]
                 )
               ) > 0
-            labels: { page: "true", severity: critical, source: k8s-audit-watch, burn_in: "until-2026-10-11" }
+            labels: { page: "true", severity: critical, source: k8s-audit-watch }
             annotations:
               summary: "Teleport impersonated system:masters for {{ $labels.actor }} x{{ $value }}"
           # A service account reading a Secret in another namespace. Platform controllers, the
@@ -924,7 +924,7 @@ data:
                   [2h]
                 )
               ) > 0
-            labels: { page: "true", severity: critical, source: netcup-watch, burn_in: "until-2026-10-11" }
+            labels: { page: "true", severity: critical, source: netcup-watch }
             annotations:
               summary: "cluster secret on netcup disk: {{ $labels.path }} (shred it, then rotate what it held)"
           - alert: NetcupSecretScanSilent
@@ -935,6 +935,7 @@ data:
               summary: "netcup cluster secret scan has not reported for 3h (timer stopped or removed)"
           # A shell on netcup from anyone but the operator: Tailscale SSH is the only way in
           # (no authorized_keys, port 22 closed upstream), so any sshd login is foreign too.
+          # The excluded identity is the owner's own tailnet login, expected on purpose.
           - alert: NetcupShellLogin
             expr: >-
               sum by (who) (

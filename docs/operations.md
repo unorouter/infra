@@ -158,6 +158,34 @@ in `docs/dr.md` "Encrypted volumes".
 - OpenBao's PodDisruptionBudget blocks a drain; `dr.sh restore` and `dr.sh unseal` need the
   VeraCrypt volume mounted before the drain, not after.
 
+## Deliberate choices
+
+Reviews keep finding these. They are decisions, not gaps.
+
+- **One location (nbg1).** The earlier cluster spread over hel1 and nbg1 and paid about 80 ms
+  on every gateway query to a primary in the other city. A location outage takes the cluster
+  down; recovery is the rebuild in `docs/dr.md`.
+- **One S3 key pair for every writer.** Hetzner Object Storage has no per bucket keys and no
+  bucket policies. The boundary is the s3-gateway, its network policy and Object Lock on the
+  backup buckets.
+- **Talos `talosVersion` one minor behind the nodes.** talhelper 1.14 emits documents that clash
+  with the v1alpha1 patches (comment in `talos/talconfig.yaml`). A rebuild installs 1.13 and
+  needs a `talosctl upgrade`.
+- **Cilium, local-path and ArgoCD are hand applied**, not Applications: they must exist before
+  ArgoCD, and a bad sync of the CNI or of ArgoCD itself cannot be undone by ArgoCD. Git holds
+  their files; `helm upgrade` and `kubectl apply -k` land them.
+- **Renovate automerges without CI**, only Monday 10:00 to 16:00 Berlin and one change an hour,
+  so a rollout always has someone watching. The barman-cloud plugin is excluded (every bump
+  switches over every Postgres cluster).
+- **OpenBao is one pod with manual Shamir unseal.** No unseal material lives in the cluster or
+  on the provider. The cost is `dr.sh unseal` after every restart, `OpenBaoSealedOrDown` says
+  when.
+- **The readonly tier holds `auditor` and cluster wide `view`** for a known collaborator who
+  reviews audit and sessions. The debuggers tier is read only on purpose since 2026-09-07
+  (exec dumped pod environments).
+- **glitchtip-pg has one instance and no backup.** Error events rebuild from new traffic
+  (comment in `glitchtip-pg.yaml`).
+
 ## Deploying a service
 
 **A repo with a `k8s/` directory deploys itself**, no commit here.

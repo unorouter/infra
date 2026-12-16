@@ -113,8 +113,8 @@ bao_read() {
 
 # The four things a fresh Talos cluster needs before ArgoCD can take over from git: Cilium
 # (the nodes are NotReady without a CNI), the local-path StorageClass, CoreDNS, ArgoCD and its root
-# app. After this every one of them is also an Application in apps/ and ArgoCD adopts the
-# install in place. Runs against the talosctl kubeconfig (kubeconfig.talos or breakglass).
+# app. CoreDNS is an Application in apps/ afterwards; Cilium, local-path and ArgoCD stay hand
+# applied from their files here (helm upgrade, kubectl apply -k), on purpose. Runs against the talosctl kubeconfig (kubeconfig.talos or breakglass).
 bootstrap() {
   local cil=1.20.1
   helm repo add cilium https://helm.cilium.io/ >/dev/null 2>&1 || true

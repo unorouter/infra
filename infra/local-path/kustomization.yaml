@@ -3,7 +3,7 @@ kind: Kustomization
 # local-path-provisioner: every PVC on this cluster is a directory on the node's user volume
 # (talos/patches/volumes.yaml mounts it at /var/mnt/local-path-provisioner). The
 # StorageClass is the default so manifests may omit storageClassName. Installed by
-# scripts/dr.sh bootstrap before ArgoCD exists, owned by ArgoCD afterwards. Pinned.
+# scripts/dr.sh bootstrap before ArgoCD exists; later changes are a hand `kubectl apply -k`. Pinned.
 resources:
   - https://raw.githubusercontent.com/rancher/local-path-provisioner/49b2be8e26d6d34c9afaa21fa33108d2e82f8955/deploy/local-path-storage.yaml # v0.0.37
 patches:

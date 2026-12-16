@@ -1,5 +1,5 @@
-# ArgoCD itself is installed by the k3s HelmChart CR in kube-system, so its namespace has no
-# app of its own; this one carries only the NetworkPolicies for it.
+# ArgoCD itself is applied by hand from argocd/ (dr.sh bootstrap, then kubectl apply -k), so its
+# namespace has no app of its own; this one carries only the NetworkPolicies for it.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

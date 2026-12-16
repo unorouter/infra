@@ -1,7 +1,5 @@
-# Exec tier for the debuggers GitHub team: shell + port-forward into pods in the
-# services namespace ONLY. databases/openbao/monitoring stay unreachable. Read
-# access comes from the view ClusterRole via the readonly tier; this Role adds
-# just the interactive verbs. Applied via kubectl, recorded here.
+# Log tier for the debuggers GitHub team: pods and pod logs in services. No exec or
+# port-forward on purpose (an exec dumps the pod environment, secrets included). Applied via kubectl, recorded here.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
