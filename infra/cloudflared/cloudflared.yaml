@@ -147,11 +147,13 @@ spec:
           configMap: { name: cloudflared-config }
 ---
 # SSO: internal UIs are gated by TELEPORT App Access (GitHub connector), not CF Access.
-# - hosts argocd / openbao / grafana .unorouter.com -> ops tunnel -> teleport proxy -> app (SSO-gated).
-# - Teleport GitHub SSO (org unorouter, team admins) is the gate; one pane like the work setup.
+# - argocd, openbao, grafana and glitchtip .unorouter.com run through the ops tunnel to the
+#   teleport proxy and then the app. dex.unorouter.com goes straight to Dex.
+# - Teleport GitHub SSO (org unorouter) is the gate. Team admins sees every app, team readonly
+#   only grafana.
 # - CF Access apps + the "Cloudflare Access SSO" GitHub OAuth app on these hosts are RETIRED
 #   (removed via CF API). Cloudflare here is only the tunnel (IP hiding), not the auth layer.
-# - the flat *-tp naming keeps CF free Universal SSL (*.unorouter.com) valid at the edge (no ACM).
+# - one level hostnames keep CF free Universal SSL (*.unorouter.com) valid at the edge (no ACM).
 ---
 # The tunnel is the only ingress path, and during the 2026-08-12 outage its request errors
 # (clients giving up on stalled responses) were only visible by hand-grepping pod logs.

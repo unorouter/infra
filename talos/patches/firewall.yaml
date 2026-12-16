@@ -67,8 +67,7 @@ portSelector:
 ingress:
   - subnet: 100.64.0.0/10
 ---
-# Tailscale direct connections once tailscaled is pinned to this port (it picks a random
-# port today and only answers flows it opened, so this rule matches nothing until then).
+# Tailscale direct connections. talconfig.yaml pins tailscaled to this port on every node.
 apiVersion: v1alpha1
 kind: NetworkRuleConfig
 name: tailscale

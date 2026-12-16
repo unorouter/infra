@@ -1,5 +1,5 @@
 # Pod isolation for Dex. It is reached only through the tunnel (dex.unorouter.com) and by the
-# kubelet probe; it stores state in CRDs through the API server and talks to GitHub on 443.
+# kubelet probe. It keeps state in memory and talks out only to GitHub on 443.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

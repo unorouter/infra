@@ -4,7 +4,7 @@
 # `helm upgrade cilium cilium/cilium --version <dr.sh cil> -n kube-system -f infra/cilium/values.yaml`.
 kubeProxyReplacement: true
 
-# pods send inside VXLAN (50 bytes) inside KubeSpan WireGuard (80 bytes) on a 1500 byte
+# pods send inside VXLAN (50 bytes) inside the wg0 WireGuard mesh (80 bytes, MTU 1420) on a 1500 byte
 # link; auto detection sees only the link and would hand pods 1450
 MTU: 1370
 

@@ -1,5 +1,6 @@
-# Loki and Vector health. Discord through the warning and critical routes; nothing here pages
-# the phone. A dead log store is not an outage of api.unorouter.com.
+# Loki and Vector health. Discord through the warning and critical routes. Only
+# VectorArchiveDiscarded and VectorArchiveErrors page the phone, a lost archive line is gone for
+# good. A dead log store is not an outage of api.unorouter.com.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

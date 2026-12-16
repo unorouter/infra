@@ -1,7 +1,7 @@
 # kube-prometheus-stack. local-path PVCs bind a pod to one node forever, so anything with a
 # volume and only one replica stays where its volume is. Grafana and Loki stay pinned to the
-# node labelled unorouter.com/monitoring; Alertmanager and Prometheus run one replica per node
-# so a single node outage neither blinds the scrape nor stops pages (2026-11-04: node12 was cut
+# node labelled unorouter.com/monitoring. Alertmanager runs one replica per node and Prometheus
+# two replicas pinned to node12 and node13, so a single node outage neither blinds the scrape nor stops pages (2026-11-04: node12 was cut
 # off for 8 minutes and every page waited for it).
 
 nameOverride: kps
@@ -138,7 +138,7 @@ prometheus:
   service:
     sessionAffinity: ClientIP
   prometheusSpec:
-    # the TSDB is reproducible-by-waiting and grows to the 16GB retention cap; backing it
+    # the TSDB is reproducible-by-waiting and grows to the 10GB retention cap; backing it
     # up nightly cost ~9GB in the Velero repo for data nobody would restore. Grafana
     # dashboards (a separate PVC, ~260MB) are the part that is not reproducible.
     podMetadata:
@@ -159,8 +159,8 @@ prometheus:
             - matchExpressions:
                 - { key: kubernetes.io/hostname, operator: In, values: [unorouter-node12, unorouter-node13] }
     retention: 15d
-    # 10GB not 16GB: node1 has 34G free and the 16GB cap would park the node at 72% disk,
-    # brushing the 75% NodeDiskFillingUp threshold with normal image churn on top.
+    # 10GB not 16GB. A 16GB cap would park a node near 72% disk, brushing the 75%
+    # NodeDiskFillingUp threshold with normal image churn on top.
     retentionSize: 10GB
     resources:
       requests: { cpu: 200m, memory: 700Mi }

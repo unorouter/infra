@@ -57,9 +57,9 @@ chart (`grafana-data`, `teleport`).
 ## Log store (ClickHouse)
 
 Gateway `logs` and `audit_logs` live in ClickHouse since 2026-10-04 (`LOG_SQL_*` in OpenBao
-`secret/newapi-env`; `infra/databases/clickhouse/clickhouse.yaml`, `clickhouse/keeper.yaml`). Three
-replicas and three Keeper members, one of each per node. Every replica accepts writes and
-fetches the others' parts within seconds; there is no primary. The `clickhouse` Service routes
+`secret/newapi-env`; `infra/databases/clickhouse/clickhouse.yaml`, `clickhouse/keeper.yaml`). Two
+replicas and three Keeper members, one Keeper per node. Every replica accepts writes and
+fetches the other's parts within seconds; there is no primary. The `clickhouse` Service routes
 only to a replica whose two tables exist, reach Keeper and are under 5 minutes behind; without
 a Keeper majority all drop out and rows wait in the spool. Parts older than 30 days move to
 `unorouter-clickhouse` through an `encrypted` disk (key OpenBao `secret/clickhouse`
@@ -183,6 +183,8 @@ Reviews keep finding these. They are decisions, not gaps.
 - **The readonly tier holds `auditor` and cluster wide `view`** for a known collaborator who
   reviews audit and sessions. The debuggers tier is read only on purpose since 2026-09-07
   (exec dumped pod environments).
+- **Only bot-pg gets the monthly restore drill.** newapi-pg is 20 GB and a restore would load a
+  node and the s3-gateway for too long. Both use the same barman path through the gateway.
 - **glitchtip-pg has one instance and no backup.** Error events rebuild from new traffic
   (comment in `glitchtip-pg.yaml`).
 

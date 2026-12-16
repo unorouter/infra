@@ -19,8 +19,8 @@ node, all on local-path PVs. Losing a node loses those PVs.
   of database writes on 2026-07-23.
 - `kubectl -n databases get cluster` for the primaries before any node surgery. A raw
   `status.targetPrimary` patch is never the tool (`kubectl cnpg reload` was, 2026-09-02).
-- Memory limits only on the revenue services and ClickHouse (which caps itself at 75 % of its
-  limit), none on Postgres, Prometheus, etcd and the platform. Nodes carry 4 GiB host swap that pods cannot use (`failSwapOn: false`, kubelet
+- Memory limits only on the revenue services, ClickHouse (which caps itself at 75 % of its
+  limit), Keeper, GlitchTip and the s3-gateway, none on Postgres, Prometheus, etcd and the platform. Nodes carry 4 GiB host swap that pods cannot use (`failSwapOn: false`, kubelet
   `NoSwap`).
 - Liveness probes are `tcpSocket` only; killing a pod never fixes a slow dependency.
 - Node names are cattle: the next number in `talconfig.yaml`, never reused.
@@ -64,8 +64,8 @@ image older than `c7cb25598`, it maps that column.
   dead compactor.
 - `unorouter-velero`: unlocked (Kopia rewrites, velero-io/velero#8686), versioned. Velero backs
   up no Secrets (ESO, cert-manager and CNPG recreate them; the pg-s3 pairs are in
-  `secrets/k8s.sops.yaml`) and only PVs annotated `backup.velero.io/backup-volumes` (Teleport
-  auth, Grafana, the uno-import browser profile). Restoring one claim:
+  `secrets/k8s.sops.yaml`) and only PVs annotated `backup.velero.io/backup-volumes` (Grafana,
+  the uno-import browser profile). Restoring one claim:
   1. Pause `automated` on `root` and the owning app, and delete the Deployment. Otherwise
      ArgoCD prunes the restored claim, or the ReplicaSet kills the restored pod while its own
      pod takes an empty claim and mints a fresh identity (2026-09-17, twice).
@@ -99,8 +99,8 @@ leader (tested 2026-10-04, in sync within seconds, no replica read only). Keeper
 members: the tables stay read only until Keeper is back; recreate it empty, then `SYSTEM
 RESTORE REPLICA` on every replica.
 
-**Everything lost**: restore from the backups below into one replica, set up the other two as
-above, they fetch from it. The gateway starts and serves without ClickHouse (rows wait in
+**Everything lost**: restore from the backups below into one replica, set up the other one as
+above, it fetches from it. The gateway starts and serves without ClickHouse (rows wait in
 Postgres `log_spool`), so the order against new-api does not matter.
 
 `clickhouse-backup` (hourly at :15, `infra/databases/clickhouse/clickhouse.yaml`) writes
@@ -141,19 +141,20 @@ the moved parts are gone, restore from the backup instead.
 - Gateway: one auth pair for every in-cluster writer (`secret/s3gw`), network policy is the
   boundary. Uploads stage in a per pod write cache and reach Hetzner up to a minute after the
   writer's 200; a restart in that window loses the object. rclone 1.75+ only.
-- CNPG serverName pair: `v7` is archive-to and, read only at bootstrap, the restore-from entry.
-  On a DR create bump archive-to to `v8`; the pair must differ at create time. Switching the
+- CNPG serverName pair: `v8` is archive-to (since 2026-09-12), `v7` the restore-from entry read
+  only at bootstrap. On a DR create set restore-from to `v8` and archive-to to `v9`. The pair must
+  differ at create time. Switching the
   archive store drops every `Backup` CR: take a base backup right after.
 - Key rotation: new `crypt_password` and `crypt_salt`, `bao kv patch`, ESO restart, gateway
   rollout, CNPG serverName bump and base backup, new sops file. Old objects stay readable with the
   old pair until the lifecycle expires them (31 d). Objects from before 2026-09-09 (`*-pg-v5`,
-  `*-pg-v6`, `unorouter-evidence`) are unreadable noise until 2026-10-09; plaintext copies of
+  `*-pg-v6`, `unorouter-evidence`) were unreadable noise, due to expire on 2026-10-09. Plaintext copies of
   everything as of that date are under `~/backups/` on the operator machine (LUKS, not synced).
-- Restore drills: `infra/databases/postgres/dr-drill.yaml` restores bot-pg on the 1st and
-  newapi-pg on the 15th into scratch clusters, counts populated tables and requires the newest
-  row to be under two days old; `DRDrillStale` warns after 35 d. By hand:
-  `kubectl -n databases create job --from=cronjob/dr-drill dr-drill-manual` (newapi:
-  `--from=cronjob/dr-drill-newapi`). The newapi restore takes about 25 GB on one node.
+- Restore drill: `infra/databases/postgres/dr-drill.yaml` restores bot-pg into a scratch cluster
+  on the 1st of each month, counts populated tables and requires the newest row to be under two
+  days old. `DRDrillStale` warns after 35 d. By hand
+  `kubectl -n databases create job --from=cronjob/dr-drill dr-drill-manual`. newapi-pg (20 GB)
+  is not drilled on purpose, the same backup path is proven by bot-pg.
 - `kubectl -n velero get backup` hits CNPG's CRD; use `get backup.velero.io`.
 - After patching an S3 credential, restart every consumer that reads it as env once the
   ExternalSecret synced.
@@ -172,8 +173,8 @@ export RCLONE_CONFIG_HZ_TYPE=s3 RCLONE_CONFIG_HZ_PROVIDER=Ceph RCLONE_CONFIG_HZ_
   RCLONE_CONFIG_CR_DIRECTORY_NAME_ENCRYPTION=false RCLONE_CONFIG_CR_SUFFIX=none \
   RCLONE_CONFIG_CR_PASSWORD=$(rclone obscure "$(sops -d --extract '["backup_encryption"]["crypt_password"]' secrets/break-glass.sops.yaml)") \
   RCLONE_CONFIG_CR_PASSWORD2=$(rclone obscure "$(sops -d --extract '["backup_encryption"]["crypt_salt"]' secrets/break-glass.sops.yaml)")
-rclone copy cr:unorouter-backups/newapi-pg-v7/base/<latest>/ ./nb/ && tar -tzf ./nb/data.tar.gz | head   # PG_VERSION, base/
-rclone cat hz:unorouter-backups/newapi-pg-v7/base/<latest>/backup.info | head -c 32 | xxd              # ciphertext
+rclone copy cr:unorouter-backups/newapi-pg-v8/base/<latest>/ ./nb/ && tar -tzf ./nb/data.tar.gz | head   # PG_VERSION, base/
+rclone cat hz:unorouter-backups/newapi-pg-v8/base/<latest>/backup.info | head -c 32 | xxd              # ciphertext
 rclone copy cr:unorouter-logs/vector/k8s-audit/node=<node>/date=<day>/<obj>.ndjson.gz ./ && zcat ./<obj>.ndjson.gz | head -1 | python3 -m json.tool
 rclone copy cr:unorouter-logs/teleport-recordings/<sid>.tar ./ && tsh play --format=json ./<sid>.tar | head -c 300
 rclone copy hz:unorouter-velero/velero/backups/<latest>/ ./vb/ && tar -tzf ./vb/<latest>.tar.gz | grep -c secrets/   # 0
@@ -185,9 +186,9 @@ ClickHouse: restore the newest backup into scratch tables (under "ClickHouse") a
 Every `cr:` GET repeated through `hz:` must be ciphertext. Cluster side: restore the postgres
 base backup into a scratch cluster through the gateway (`bootstrap.recovery` from
 `externalClusters` with the `-hz` ObjectStore, no `plugins` block so it never archives). The
-gateway admits only the production cluster labels, so the scratch cluster needs a temporary
-ingress rule in `s3-gateway` for its `cnpg.io/cluster` label, and a node with twice the database
-in free disk (`local-path` does not enforce it).
+gateway admits the scratch labels `dr-bot-pg` and `dr-newapi-pg`, so name the scratch cluster one of
+those (any other name needs an ingress rule in `s3-gateway` for its `cnpg.io/cluster` label). It
+needs a node with twice the database in free disk (`local-path` does not enforce it).
 
 ## Rebuild from total loss
 
@@ -213,7 +214,7 @@ unreadable without the pod's metadata: ClickHouse comes back from its backup.
    archives to the path it restored from. In the app repos (`unorouter/new-api`,
    `unorouter/unorouter-bot`, `k8s/pg.yaml`): `plugins[].serverName` to v{N+1},
    `externalClusters[<x>-origin].serverName` to v{N} (v8 since 2026-09-12), drop the `replica`
-   block, both `LINEAGE` values in `infra/databases/postgres/dr-drill.yaml` to v{N+1}, push before the apply. Never set
+   block, `LINEAGE` in `infra/databases/postgres/dr-drill.yaml` to v{N+1}, push before the apply. Never set
    `cnpg.io/skipEmptyWalArchiveCheck` (corrupts the source).
    teleport-pg (`infra/databases/postgres/teleport-pg.yaml`) is built by `initdb`, so the same
    rule needs a real edit there: replace `bootstrap.initdb` with

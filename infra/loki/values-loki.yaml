@@ -1,4 +1,4 @@
-# Loki 3.6 as one process on node9, chunks and index in unorouter-loki through the s3-gateway.
+# Loki 3.6 as one process on the unorouter.com/monitoring node, chunks and index in unorouter-loki through the s3-gateway.
 # The bucket is unlocked and unversioned on purpose: the compactor deletes expired chunks and
 # rewrites index files, and the 90 day retention below is the only retention (a CLI lifecycle
 # expiry at 120 days is the safety net). Everything the chart ships for a scaled deployment

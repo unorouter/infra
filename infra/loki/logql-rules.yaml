@@ -17,7 +17,7 @@ data:
         interval: 1m
         rules:
           # Replaces pgaudit-watch. CNPG writes pgaudit records to the postgres pods' stdout;
-          # Alloy ships them with the JSON intact. Exempt: the app role, the metrics exporter
+          # Vector ships them with the JSON intact. Exempt: the app role, the metrics exporter
           # reading over the instance socket, the archiver reading its one table from the pod
           # network, and the reader role from the pod network (the Teleport database agent is
           # the only pod the databases network policy lets reach 5432 with that role; Teleport's
@@ -60,11 +60,6 @@ data:
             annotations:
               summary: "audit guard refused {{ $labels.record_user_name }} from {{ $labels.src }} on {{ $labels.pod }} x{{ $value }} (5m)"
 
-      # Replaces openbao-audit-watch. The audit device writes to stdout. Silent: UI plumbing,
-      # logins, and read/list by the two identities whose purpose is reading (ESO for the
-      # committed key inventory, the snapshot job for the raft snapshot). Anything on a sensitive
-      # path posts regardless. No standing root token exists since 2026-09-08 (dr.sh mints one
-      # from the unseal keys for DR), so root policy in use is break-glass or a breach.
       - name: postgres-replication
         interval: 1m
         rules:
@@ -82,6 +77,11 @@ data:
             labels: { severity: critical, page: "true" }
             annotations:
               summary: "{{ $labels.pod }} diverged from the primary's timeline: rebuild it (kubectl cnpg destroy <cluster> <instance>), never promote it"
+      # Replaces openbao-audit-watch. The audit device writes to stdout. Silent: UI plumbing,
+      # logins, and read/list by the two identities whose purpose is reading (ESO for the
+      # committed key inventory, the snapshot job for the raft snapshot). Anything on a sensitive
+      # path posts regardless. No standing root token exists since 2026-09-08 (dr.sh mints one
+      # from the unseal keys for DR), so root policy in use is break-glass or a breach.
       - name: openbao
         interval: 1m
         rules:
