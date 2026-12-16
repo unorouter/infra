@@ -133,13 +133,12 @@ spec:
       automountServiceAccountToken: false
       securityContext: {runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, runAsNonRoot: true}
       affinity:
+        # Required: every backup path runs through here, two pods on one node is one node loss.
         podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                topologyKey: kubernetes.io/hostname
-                labelSelector:
-                  matchLabels: {app: s3-gateway}
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {app: s3-gateway}
       # preStop waits for the write back queue: barman already got its 200 for those files.
       terminationGracePeriodSeconds: 1800
       containers:
@@ -234,6 +233,17 @@ spec:
         storageClassName: local-path
         resources:
           requests: {storage: 40Gi}
+---
+# A drain never takes both pods at once (the write back queue drains in preStop).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: s3-gateway
+  namespace: s3-gateway
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app: s3-gateway}
 ---
 # Certificate renewal: rclone loads the PEM once at start, so the pods restart monthly.
 apiVersion: v1
