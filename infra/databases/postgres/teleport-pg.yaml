@@ -3,8 +3,8 @@
 # down). Its own cluster, not a database in newapi-pg: the backend needs wal2json logical
 # decoding and a REPLICATION role, and Teleport must not wait on a newapi-pg restore.
 # Change feed slots are temporary, so a failover only makes auth reconnect and recreate one.
-# Archived like bot-pg (barman through the s3-gateway, serverName teleport-pg-v1); a DR create
-# recovers from v1 and archives to v2.
+# Archived like bot-pg (barman through the s3-gateway, serverName teleport-pg-v1). Built by
+# initdb, so a DR create needs the edit in docs/dr.md step 2 (recover from v1, archive to v2).
 # Hetzner Object Storage through the in-cluster s3-gateway (client side encryption). The bucket
 # is Object Locked: no retentionPolicy, its lifecycle expires objects.
 apiVersion: barmancloud.cnpg.io/v1

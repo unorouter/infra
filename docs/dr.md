@@ -192,7 +192,7 @@ in free disk (`local-path` does not enforce it).
 **Survives**: the buckets (`prevent_destroy`, so `dr.sh destroy` targets the nodes only), the
 Talos snapshot on Hetzner (`talos/README.md` rebuilds it), git and its sops files, the
 break-glass age key (VeraCrypt plus Bitwarden), Cloudflare DNS, the three tunnel tokens in the vault
-snapshot. **Dies**: nodes, etcd, every local-path PV (PGDATA, OpenBao raft, Teleport SQLite,
+snapshot. **Dies**: nodes, etcd, every local-path PV (PGDATA, OpenBao raft,
 ClickHouse, ArgoCD, monitoring), every pod. The `unorouter-clickhouse` objects survive but are
 unreadable without the pod's metadata: ClickHouse comes back from its backup.
 
@@ -212,7 +212,22 @@ unreadable without the pod's metadata: ClickHouse comes back from its backup.
    `unorouter/unorouter-bot`, `k8s/pg.yaml`): `plugins[].serverName` to v{N+1},
    `externalClusters[<x>-origin].serverName` to v{N} (v8 since 2026-09-12), drop the `replica`
    block, `LINEAGE` in `infra/databases/postgres/dr-drill.yaml` to v{N}, push before the apply. Never set
-   `cnpg.io/skipEmptyWalArchiveCheck` (corrupts the source). PITR:
+   `cnpg.io/skipEmptyWalArchiveCheck` (corrupts the source).
+   teleport-pg (`infra/databases/postgres/teleport-pg.yaml`) is built by `initdb`, so the same
+   rule needs a real edit there: replace `bootstrap.initdb` with
+   `bootstrap.recovery.source: teleport-pg-origin`, add
+   ```yaml
+   externalClusters:
+     - name: teleport-pg-origin
+       plugin:
+         name: barman-cloud.cloudnative-pg.io
+         enabled: true
+         isWALArchiver: false
+         parameters: { barmanObjectName: teleport-pg-hz, serverName: teleport-pg-v1 }
+   ```
+   and set `plugins[].serverName` to `teleport-pg-v2`. Without it the fresh cluster archives into
+   the non empty `-v1` path, CNPG refuses to start it and Teleport never comes up. The restore
+   keeps Teleport's CA, users and audit events. PITR:
    `bootstrap.recovery.recoveryTarget.targetTime` before the apply, removed after. Recovery jobs
    fail until ESO delivers the S3 secret and the s3-gateway answers (monitoring app), and need
    the `cnpg-jobs` policy. A joining replica needs the current timeline's history file in the
@@ -220,7 +235,7 @@ unreadable without the pod's metadata: ClickHouse comes back from its backup.
 3. **Restore OpenBao**: `./scripts/dr.sh restore` (temp init, `openbao-snapshots/latest.snap`
    with the `pg-s3` pair from sops, restart). A sealed pod is never Ready, so finish with
    `./scripts/dr.sh unseal`, `kubectl -n external-secrets rollout restart deploy/external-secrets`,
-   force-sync every ExternalSecret, `tsh login` again (new Teleport CA). Age key lost: unseal
+   force-sync every ExternalSecret, `tsh login` again. Age key lost: unseal
    keys are in Bitwarden.
 4. **Hand steps git does not carry**:
    - `psql -U postgres -d newapi -f infra/databases/postgres/sql/quota-audit.sql`,
@@ -240,7 +255,8 @@ unreadable without the pod's metadata: ClickHouse comes back from its backup.
        token_ttl=168h token_max_ttl=768h
      ```
      and `bao auth tune -listing-visibility=unauth oidc/`.
-   - Teleport is stateless: reapply `infra/teleport/resources/*.yaml` (connector secret from
+   - Teleport keeps its state in teleport-pg (step 2). Only if teleport-pg came back empty
+     instead: reapply `infra/teleport/resources/*.yaml` (connector secret from
      OpenBao `teleport-github`), rebuild the `newapi-pg-client-ca` bundle with a fresh
      `tctl auth export --type=db-client` (own client CA first, `ca.key` stays SEC1), then the
      agent identity: scale `teleport-app-access` to 0, delete `teleport-app-access-0-state`,
@@ -251,8 +267,8 @@ unreadable without the pod's metadata: ClickHouse comes back from its backup.
      challenge rule targets, so in-cluster probes fail until the set is updated and applied.
    - Kubernetes auth in OpenBao and Velero's first sync self heal; restart ESO if it cached a
      failure, clear the Velero operation and refresh.
-5. **Done when** the platform apps are Synced and the app repos reappear as Applications, both
-   CNPG clusters are healthy with WAL replay, services answer 200 through the tunnel, blackbox
+5. **Done when** the platform apps are Synced and the app repos reappear as Applications, newapi-pg,
+   bot-pg and teleport-pg are healthy with WAL replay, services answer 200 through the tunnel, blackbox
    probes pass, SSO works.
 
 ## Encrypted volumes
