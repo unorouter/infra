@@ -416,7 +416,7 @@ spec:
               cnpg_newapi_successful_calls_15m_count < 0.25 * (cnpg_newapi_successful_calls_15m_count offset 7d)
             )
           for: 10m
-          labels: { page: "true", severity: critical, burn_in: "until-2026-10-11" }
+          labels: { page: "true", severity: critical }
           annotations:
             summary: "successful API calls fell to {{ $value }} per 15m: customers are not getting answers"
         - alert: NewApiSuccessfulTrafficMissing
