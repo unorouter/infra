@@ -1,9 +1,12 @@
-# Monthly restore rehearsal. Restores bot-pg from its base backup through the s3-gateway into a
-# one instance scratch cluster that never archives, counts the populated tables of the largest
-# database (reltuples is catalog state and survives a restore, pg_stat does not), prints
-# DR_DRILL_OK and deletes the cluster again. DRDrillStale (alerting/rules-unorouter.yaml) warns
-# when no run succeeded in 35 days. The restore-from lineage below follows the pair in
-# unorouter-bot/k8s/pg.yaml: bump it with the pair on a DR create.
+# Monthly restore rehearsals: bot-pg on the 1st, newapi-pg on the 15th (away from the 03:00
+# base backup; 20 GB, so its own day and a longer deadline). Each restores the latest backup plus
+# WAL through the s3-gateway into a one instance scratch cluster that never archives, counts the
+# populated tables of the largest database (reltuples is catalog state and survives a restore,
+# pg_stat does not), requires the newest row to be under two days old (a stale archive restores
+# fine and would pass the count), prints DR_DRILL_OK and deletes the cluster again.
+# DRDrillStale (alerting/rules-unorouter.yaml) warns when either drill had no success in 35
+# days. Each LINEAGE follows the archive-to serverName in its app repo's k8s/pg.yaml: bump it
+# with the pair on a DR create.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -22,14 +25,14 @@ rules:
     verbs: [create]
   - apiGroups: [postgresql.cnpg.io]
     resources: [clusters]
-    resourceNames: [dr-bot-pg]
+    resourceNames: [dr-bot-pg, dr-newapi-pg]
     verbs: [get, watch, delete]
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [create]
   - apiGroups: [batch]
     resources: [jobs]
-    resourceNames: [dr-drill-check]
+    resourceNames: [dr-drill-check-bot-pg, dr-drill-check-newapi-pg]
     verbs: [get, watch, delete]
   - apiGroups: [""]
     resources: [pods]
@@ -58,14 +61,13 @@ metadata:
   name: dr-drill
   namespace: databases
 data:
-  LINEAGE: bot-pg-v8
   drill.sh: |
     #!/bin/sh
     set -eu
     NS=databases
     cleanup() {
-      kubectl -n $NS delete job dr-drill-check --ignore-not-found --wait=false >/dev/null 2>&1 || true
-      kubectl -n $NS delete cluster dr-bot-pg --ignore-not-found >/dev/null 2>&1 || true
+      kubectl -n $NS delete job dr-drill-check-$SRC --ignore-not-found --wait=false >/dev/null 2>&1 || true
+      kubectl -n $NS delete cluster dr-$SRC --ignore-not-found >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
     cleanup
@@ -73,36 +75,37 @@ data:
     apiVersion: postgresql.cnpg.io/v1
     kind: Cluster
     metadata:
-      name: dr-bot-pg
+      name: dr-$SRC
       namespace: $NS
     spec:
       env:
         - { name: AWS_REQUEST_CHECKSUM_CALCULATION, value: when_required }
         - { name: AWS_RESPONSE_CHECKSUM_VALIDATION, value: when_required }
-      imageName: ghcr.io/cloudnative-pg/postgresql:18-standard-bookworm
+      imageName: $IMAGE
       instances: 1
+      priorityClassName: batch
       enableSuperuserAccess: true
-      storage: { size: 8Gi, storageClass: local-path }
+      storage: { size: $SIZE, storageClass: local-path }
       bootstrap:
         recovery:
-          source: bot-pg-origin
+          source: origin
       externalClusters:
-        - name: bot-pg-origin
+        - name: origin
           plugin:
             name: barman-cloud.cloudnative-pg.io
             enabled: true
             isWALArchiver: false
             parameters:
-              barmanObjectName: bot-pg-hz
+              barmanObjectName: $SRC-hz
               serverName: $LINEAGE
     EOF
     echo "waiting for the restore ($LINEAGE)"
-    kubectl -n $NS wait cluster/dr-bot-pg --for=jsonpath='{.status.phase}'="Cluster in healthy state" --timeout=60m
+    kubectl -n $NS wait cluster/dr-$SRC --for=jsonpath='{.status.phase}'="Cluster in healthy state" --timeout=$WAIT
     kubectl -n $NS apply -f - <<EOF
     apiVersion: batch/v1
     kind: Job
     metadata:
-      name: dr-drill-check
+      name: dr-drill-check-$SRC
       namespace: $NS
     spec:
       backoffLimit: 0
@@ -121,15 +124,18 @@ data:
               command: [sh, -c]
               args:
                 - >-
-                  set -e; export PGHOST=dr-bot-pg-rw PGUSER=postgres;
+                  set -e; export PGHOST=dr-$SRC-rw PGUSER=postgres;
                   db=\$(psql -d postgres -Atc "select datname from pg_database where datistemplate = false order by pg_database_size(datname) desc limit 1");
                   n=\$(psql -d "\$db" -Atc "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname not in ('pg_catalog','information_schema') and c.reltuples > 0");
                   rec=\$(psql -d "\$db" -Atc "select pg_is_in_recovery()");
-                  echo "db=\$db populated_tables=\$n in_recovery=\$rec";
-                  test "\$n" -gt 0
+                  age=\$(( \$(date +%s) - \$(psql -d "\$db" -Atc "\$FRESH_SQL") ));
+                  echo "db=\$db populated_tables=\$n newest_row_age_s=\$age in_recovery=\$rec";
+                  test "\$n" -gt 0; test "\$age" -lt 172800
               env:
+                - name: FRESH_SQL
+                  valueFrom: { configMapKeyRef: { name: dr-drill-$SRC, key: FRESH_SQL } }
                 - name: PGPASSWORD
-                  valueFrom: { secretKeyRef: { name: dr-bot-pg-superuser, key: password } }
+                  valueFrom: { secretKeyRef: { name: dr-$SRC-superuser, key: password } }
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities: { drop: [ALL] }
@@ -137,10 +143,36 @@ data:
                 requests: { cpu: 50m, memory: 64Mi }
                 limits: { memory: 256Mi }
     EOF
-    kubectl -n $NS wait job/dr-drill-check --for=condition=complete --timeout=10m
-    out=$(kubectl -n $NS logs job/dr-drill-check)
+    kubectl -n $NS wait job/dr-drill-check-$SRC --for=condition=complete --timeout=10m
+    out=$(kubectl -n $NS logs job/dr-drill-check-$SRC)
     echo "$out"
-    echo "DR_DRILL_OK lineage=$LINEAGE ${out##*populated_tables=}" | cut -d' ' -f1-3
+    echo "DR_DRILL_OK lineage=$LINEAGE ${out##*populated_tables=}" | cut -d' ' -f1-4
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dr-drill-bot-pg
+  namespace: databases
+data:
+  SRC: bot-pg
+  LINEAGE: bot-pg-v8
+  IMAGE: ghcr.io/cloudnative-pg/postgresql:18-standard-bookworm@sha256:045f843b885679b7f1265c2961f3fa66c2d374e9ebe1dfcc4aa7fb3b8e58bd1f
+  SIZE: 8Gi
+  WAIT: 60m
+  FRESH_SQL: select extract(epoch from max(created_at))::bigint from discord_messages
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dr-drill-newapi-pg
+  namespace: databases
+data:
+  SRC: newapi-pg
+  LINEAGE: newapi-pg-v8
+  IMAGE: ghcr.io/cloudnative-pg/postgresql:15-standard-bookworm@sha256:6cca69b026405a5cc8593b6bf2a095010fad51ba338a368a3b5305c1c2c77cf6
+  SIZE: 30Gi
+  WAIT: 150m
+  FRESH_SQL: select max(created_at) from users
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -168,7 +200,46 @@ spec:
             - name: drill
               image: alpine/k8s:1.37.2@sha256:dcb7185e112a453aa72f426754849a97357727ef8f40168fb208c8cf59952042
               command: [sh, /app/drill.sh]
-              envFrom: [{ configMapRef: { name: dr-drill } }]
+              envFrom: [{ configMapRef: { name: dr-drill-bot-pg } }]
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 20m, memory: 64Mi }
+                limits: { memory: 128Mi }
+              volumeMounts: [{ name: app, mountPath: /app }]
+          volumes:
+            - name: app
+              configMap: { name: dr-drill }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dr-drill-newapi
+  namespace: databases
+spec:
+  schedule: "0 5 15 * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 10800
+      template:
+        metadata:
+          labels: { app: dr-drill }
+        spec:
+          priorityClassName: batch
+          restartPolicy: Never
+          serviceAccountName: dr-drill
+          securityContext: { runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534 }
+          containers:
+            - name: drill
+              image: alpine/k8s:1.37.2@sha256:dcb7185e112a453aa72f426754849a97357727ef8f40168fb208c8cf59952042
+              command: [sh, /app/drill.sh]
+              envFrom: [{ configMapRef: { name: dr-drill-newapi-pg } }]
               securityContext:
                 readOnlyRootFilesystem: true
                 allowPrivilegeEscalation: false
@@ -201,19 +272,19 @@ spec:
       toPorts:
         - ports: [{ port: "6443", protocol: TCP }]
 ---
-# the scratch cluster: operator and itself in, gateway and apiserver out, never the world
+# the scratch clusters: operator and itself in, gateway and apiserver out, never the world
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: dr-bot-pg
+  name: dr-scratch-pg
   namespace: databases
 spec:
   endpointSelector:
-    matchLabels: { cnpg.io/cluster: dr-bot-pg }
+    matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
   ingress:
     - fromEndpoints:
         - matchLabels: { io.kubernetes.pod.namespace: cnpg-system, app.kubernetes.io/name: cloudnative-pg }
-        - matchLabels: { cnpg.io/cluster: dr-bot-pg }
+        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
         - matchLabels: { app: dr-drill-check }
       toPorts:
         - ports: [{ port: "8000", protocol: TCP }, { port: "5432", protocol: TCP }]
@@ -228,7 +299,7 @@ spec:
             - { port: "53", protocol: UDP }
             - { port: "53", protocol: TCP }
     - toEndpoints:
-        - matchLabels: { cnpg.io/cluster: dr-bot-pg }
+        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
       toPorts:
         - ports:
             - { port: "5432", protocol: TCP }
@@ -257,6 +328,6 @@ spec:
             - { port: "53", protocol: UDP }
             - { port: "53", protocol: TCP }
     - toEndpoints:
-        - matchLabels: { cnpg.io/cluster: dr-bot-pg }
+        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
       toPorts:
         - ports: [{ port: "5432", protocol: TCP }]

@@ -253,11 +253,12 @@ spec:
           annotations:
             summary: "Velero not scrapeable"
             description: "Velero sat stuck in ContainerCreating on a missing secret for 16min on 2026-07-22 with backups simply not happening."
-        # infra/databases/postgres/dr-drill.yaml restores bot-pg into a scratch cluster on the 1st of each month
+        # infra/databases/postgres/dr-drill.yaml restores bot-pg on the 1st and newapi-pg on the 15th
         - alert: DRDrillStale
           expr: >
-            (time() - max(kube_cronjob_status_last_successful_time{namespace="databases", cronjob="dr-drill"})) > 35 * 86400
+            (time() - kube_cronjob_status_last_successful_time{namespace="databases", cronjob=~"dr-drill|dr-drill-newapi"}) > 35 * 86400
             or absent(kube_cronjob_status_last_successful_time{namespace="databases", cronjob="dr-drill"})
+            or absent(kube_cronjob_status_last_successful_time{namespace="databases", cronjob="dr-drill-newapi"})
           for: 1h
           labels: { severity: warning }
           annotations:

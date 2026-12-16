@@ -149,9 +149,11 @@ the moved parts are gone, restore from the backup instead.
   old pair until the lifecycle expires them (31 d). Objects from before 2026-09-09 (`*-pg-v5`,
   `*-pg-v6`, `unorouter-evidence`) are unreadable noise until 2026-10-09; plaintext copies of
   everything as of that date are under `~/backups/` on the operator machine (LUKS, not synced).
-- Restore drill: `infra/databases/postgres/dr-drill.yaml` restores bot-pg into a scratch cluster on the 1st of
-  each month and counts populated tables; `DRDrillStale` warns after 35 d. By hand:
-  `kubectl -n databases create job --from=cronjob/dr-drill dr-drill-manual`.
+- Restore drills: `infra/databases/postgres/dr-drill.yaml` restores bot-pg on the 1st and
+  newapi-pg on the 15th into scratch clusters, counts populated tables and requires the newest
+  row to be under two days old; `DRDrillStale` warns after 35 d. By hand:
+  `kubectl -n databases create job --from=cronjob/dr-drill dr-drill-manual` (newapi:
+  `--from=cronjob/dr-drill-newapi`). The newapi restore takes about 25 GB on one node.
 - `kubectl -n velero get backup` hits CNPG's CRD; use `get backup.velero.io`.
 - After patching an S3 credential, restart every consumer that reads it as env once the
   ExternalSecret synced.
@@ -211,7 +213,7 @@ unreadable without the pod's metadata: ClickHouse comes back from its backup.
    archives to the path it restored from. In the app repos (`unorouter/new-api`,
    `unorouter/unorouter-bot`, `k8s/pg.yaml`): `plugins[].serverName` to v{N+1},
    `externalClusters[<x>-origin].serverName` to v{N} (v8 since 2026-09-12), drop the `replica`
-   block, `LINEAGE` in `infra/databases/postgres/dr-drill.yaml` to v{N}, push before the apply. Never set
+   block, both `LINEAGE` values in `infra/databases/postgres/dr-drill.yaml` to v{N+1}, push before the apply. Never set
    `cnpg.io/skipEmptyWalArchiveCheck` (corrupts the source).
    teleport-pg (`infra/databases/postgres/teleport-pg.yaml`) is built by `initdb`, so the same
    rule needs a real edit there: replace `bootstrap.initdb` with
