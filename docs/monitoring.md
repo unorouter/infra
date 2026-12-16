@@ -20,7 +20,8 @@ routing, rules, ntfy-bridge, responders), `pollers/` (CronJobs reading external 
   zero forever looks like a quiet night. Whatever exporter serves the security metrics must
   serve this one too, and the credential alerts exclude that user agent (from the pod network
   only, so the public user agent cannot be used to hide).
-- **Watching the watchers**: every feed and poller has a staleness alert, sized from its real
+- **Watching the watchers**: every feed and poller except `image-vuln-scan`, `glitchtip-report`
+  and the `edge-mode` responder has a staleness alert, sized from its real
   quietest stretch: `K8sAuditLogSilent` (15 m), `TeleportAuditSilent` (3 h), `HubbleExportSilent`
   (6 h), `TalosAPILogSilent`, `TetragonExportSilent`, `NetcupLogsSilent`, and `WatcherStale` /
   `WatcherMissing` for the monitoring CronJobs (`KubeJobFailed` is off as noise). A new watcher
@@ -58,7 +59,8 @@ routing, rules, ntfy-bridge, responders), `pollers/` (CronJobs reading external 
   phone routes skip any alert carrying it, so it posts to Discord only until the label is
   removed after a quiet week.
 - **Responders** are Alertmanager webhook receivers, one Deployment each: `edge-mode` flips the
-  Cloudflare zone into attack mode on `CloudflaredStreamFlood` and back 30 min after resolve.
+  Cloudflare zone into attack mode on `CloudflaredStreamFlood`, `EdgeFloodSuspected` and
+  `EdgeOriginFlood` and back 30 min after resolve.
   Detect in a rule, route in Alertmanager, act in a responder; never a log tailer.
 - **Dead man's switches**: Watchdog fires only while its Prometheus scrapes at least two of the
   three node exporters (`alerting/rules-quorum.yaml`, recording rule `unorouter:scrape_quorum`).
@@ -79,7 +81,7 @@ routing, rules, ntfy-bridge, responders), `pollers/` (CronJobs reading external 
   to any new alert of that kind.
 - **Routing is drop-by-default**: root receiver `null`; critical and warning reach Discord
   through `alerting/ntfy-bridge.yaml` (severity-coloured embeds, one log line per delivery),
-  critical also pages the phone via ntfy. Test with `amtool alert add` in the alertmanager pod.
+  critical with label `page: "true"` and no `burn_in` also pages the phone via ntfy. Test with `amtool alert add` in the alertmanager pod.
 - **Logs**: Vector (`infra/loki/values-vector.yaml`) ships pod logs, the apiserver audit files,
   the Hubble export and Tetragon's records (the pod log of its `export-stdout` container, key
   shaped arguments redacted). Raw lines go to Loki (`values-loki.yaml`), stored through the

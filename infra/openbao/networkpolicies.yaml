@@ -1,7 +1,8 @@
 # Pod isolation for OpenBao. Default-deny for every pod here; the server accepts 8200 only
 # from the identities that legitimately read it (ESO controller, the blackbox probe, the
 # Teleport app access for the UI, the snapshot job) and
-# talks out only to DNS and the API server (Kubernetes auth token review). Root-token work
+# talks out to DNS, the API server (Kubernetes auth token review), Dex on world 443 (OIDC) and
+# the Teleport proxy on 3080 (JWT auth). Root-token work
 # goes through kubectl exec and never crosses the network. The snapshot job needs the server,
 # DNS and Hetzner Object Storage (world on 443). Probes are exec, so no host ingress rule is needed.
 apiVersion: networking.k8s.io/v1

@@ -1,6 +1,7 @@
 # Access and break-glass
 
-Daily work is a named, expiring session. Nothing standing lives on a laptop. Data only moves through
+Daily work is a named, expiring session. The one standing credential on a laptop is the operator
+talosconfig, held for break glass. Data only moves through
 these Teleport routes; `kubectl exec`, `port-forward` and `logs` are not a way to reach data. A missing
 route gets added to `infra/teleport-app-access/values.yaml` with its network paths both ways. Every
 session is in the Teleport audit, and `TeleportAppSessionByOther` / `TeleportDbAdminSession` post the
@@ -62,8 +63,8 @@ runs is recorded (auditd key `session_exec`, shipped by `netcup-journal`, argume
 
 Auth and proxy in [infra/teleport](../infra/teleport), the app/db/kube agent in
 [infra/teleport-app-access](../infra/teleport-app-access). GitHub team to roles in
-`infra/teleport/resources/`: `admins` access, auditor, kube-admin, newapi-db-reader and
-newapi-db-admin (no `editor`), `readonly` auditor plus kube-viewer plus newapi-db-reader,
+`infra/teleport/resources/`: `admins` access, auditor, kube-admin, newapi-db-reader,
+newapi-db-admin and bot-db-reader (no `editor`), `readonly` auditor plus kube-viewer plus newapi-db-reader,
 `debuggers` pods in `services` only. `kube-admin` maps to the Kubernetes group
 `teleport-admins`, bound to cluster-admin in `kube-admin-rbac.yaml`: deleting that binding
 revokes it, which `system:masters` never allowed.

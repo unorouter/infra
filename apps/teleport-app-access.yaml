@@ -1,5 +1,5 @@
 # teleport-kube-agent (App Access) + its join-token ExternalSecrets.
-# sync-wave 3: after teleport (proxy/auth) is up and OpenBao/ESO can serve the token.
+# sync-wave 2: after teleport (proxy/auth) is up and OpenBao/ESO can serve the token.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

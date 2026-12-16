@@ -1,6 +1,6 @@
 # teleport-kube-agent -- App + DB + Kube access. Enrolls the internal web UIs, the newapi-pg
 # DB, AND the cluster itself for kubectl (tsh kube login) behind Teleport SSO. Reaches the
-# proxy at its public ACME address (multiplex/ALPN). Joins with its ServiceAccount token
+# proxy at its public address through the Cloudflare tunnel (multiplex/ALPN). Joins with its ServiceAccount token
 # (Kubernetes join method, provision token kube-agent in infra/teleport/resources).
 roles: app,db,kube
 # requests only (7 day median), no limits
@@ -147,4 +147,4 @@ apps:
 
 # single node, no HA yet
 highAvailability:
-  replicaCount: 0  # 2026-09-03: parked with the Teleport entry; restore to 1 with it
+  replicaCount: 0  # chart coalesces 0 to its default, so one agent runs

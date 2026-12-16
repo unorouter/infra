@@ -102,8 +102,8 @@ resource "aws_s3_bucket_versioning" "velero" {
 resource "aws_s3_bucket" "pg_backups" {
   bucket = "unorouter-pg-backups"
 
-  # DR DATA: never let tofu destroy the backup bucket (CNPG backups + Vault snapshots live
-  # here and must survive every node destroy). tofu destroy will error on this by design.
+  # Never let tofu destroy this bucket. It holds the tofu state (tofu/main.tf backend) and must
+  # survive every node destroy. tofu destroy will error on this by design.
   lifecycle {
     prevent_destroy = true
   }

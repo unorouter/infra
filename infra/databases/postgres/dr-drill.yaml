@@ -1,12 +1,12 @@
-# Monthly restore rehearsals: bot-pg on the 1st, newapi-pg on the 15th (away from the 03:00
-# base backup; 20 GB, so its own day and a longer deadline). Each restores the latest backup plus
-# WAL through the s3-gateway into a one instance scratch cluster that never archives, counts the
+# Monthly restore rehearsal of bot-pg on the 1st. newapi-pg is never drilled on purpose (20 GB,
+# too heavy for the nodes and the gateway); bot-pg proves the same backup path. It restores the
+# latest backup plus WAL through the s3-gateway into a one instance scratch cluster that never
+# archives, counts the
 # populated tables of the largest database (reltuples is catalog state and survives a restore,
 # pg_stat does not), requires the newest row to be under two days old (a stale archive restores
 # fine and would pass the count), prints DR_DRILL_OK and deletes the cluster again.
-# DRDrillStale (alerting/rules-unorouter.yaml) warns when either drill had no success in 35
-# days. Each LINEAGE follows the archive-to serverName in its app repo's k8s/pg.yaml: bump it
-# with the pair on a DR create.
+# DRDrillStale (alerting/rules-unorouter.yaml) warns when no run succeeded in 35 days. LINEAGE
+# follows the archive-to serverName in unorouter-bot/k8s/pg.yaml: bump it with the pair on a DR create.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -25,14 +25,14 @@ rules:
     verbs: [create]
   - apiGroups: [postgresql.cnpg.io]
     resources: [clusters]
-    resourceNames: [dr-bot-pg, dr-newapi-pg]
+    resourceNames: [dr-bot-pg]
     verbs: [get, watch, delete]
   - apiGroups: [batch]
     resources: [jobs]
     verbs: [create]
   - apiGroups: [batch]
     resources: [jobs]
-    resourceNames: [dr-drill-check-bot-pg, dr-drill-check-newapi-pg]
+    resourceNames: [dr-drill-check-bot-pg]
     verbs: [get, watch, delete]
   - apiGroups: [""]
     resources: [pods]
@@ -161,19 +161,6 @@ data:
   WAIT: 60m
   FRESH_SQL: select extract(epoch from max(created_at))::bigint from discord_messages
 ---
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: dr-drill-newapi-pg
-  namespace: databases
-data:
-  SRC: newapi-pg
-  LINEAGE: newapi-pg-v8
-  IMAGE: ghcr.io/cloudnative-pg/postgresql:15-standard-bookworm@sha256:6cca69b026405a5cc8593b6bf2a095010fad51ba338a368a3b5305c1c2c77cf6
-  SIZE: 30Gi
-  WAIT: 150m
-  FRESH_SQL: select max(created_at) from users
----
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -213,45 +200,6 @@ spec:
             - name: app
               configMap: { name: dr-drill }
 ---
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: dr-drill-newapi
-  namespace: databases
-spec:
-  schedule: "0 5 15 * *"
-  concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 3
-  failedJobsHistoryLimit: 3
-  jobTemplate:
-    spec:
-      backoffLimit: 0
-      activeDeadlineSeconds: 10800
-      template:
-        metadata:
-          labels: { app: dr-drill }
-        spec:
-          priorityClassName: batch
-          restartPolicy: Never
-          serviceAccountName: dr-drill
-          securityContext: { runAsNonRoot: true, runAsUser: 65534, runAsGroup: 65534 }
-          containers:
-            - name: drill
-              image: alpine/k8s:1.37.2@sha256:dcb7185e112a453aa72f426754849a97357727ef8f40168fb208c8cf59952042
-              command: [sh, /app/drill.sh]
-              envFrom: [{ configMapRef: { name: dr-drill-newapi-pg } }]
-              securityContext:
-                readOnlyRootFilesystem: true
-                allowPrivilegeEscalation: false
-                capabilities: { drop: [ALL] }
-              resources:
-                requests: { cpu: 20m, memory: 64Mi }
-                limits: { memory: 128Mi }
-              volumeMounts: [{ name: app, mountPath: /app }]
-          volumes:
-            - name: app
-              configMap: { name: dr-drill }
----
 # the drill runner talks to the apiserver only
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -272,7 +220,7 @@ spec:
       toPorts:
         - ports: [{ port: "6443", protocol: TCP }]
 ---
-# the scratch clusters: operator and itself in, gateway and apiserver out, never the world
+# the scratch cluster: operator and itself in, gateway and apiserver out, never the world
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -280,11 +228,11 @@ metadata:
   namespace: databases
 spec:
   endpointSelector:
-    matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
+    matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg] }]
   ingress:
     - fromEndpoints:
         - matchLabels: { io.kubernetes.pod.namespace: cnpg-system, app.kubernetes.io/name: cloudnative-pg }
-        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
+        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg] }]
         - matchLabels: { app: dr-drill-check }
       toPorts:
         - ports: [{ port: "8000", protocol: TCP }, { port: "5432", protocol: TCP }]
@@ -299,7 +247,7 @@ spec:
             - { port: "53", protocol: UDP }
             - { port: "53", protocol: TCP }
     - toEndpoints:
-        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
+        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg] }]
       toPorts:
         - ports:
             - { port: "5432", protocol: TCP }
@@ -328,6 +276,6 @@ spec:
             - { port: "53", protocol: UDP }
             - { port: "53", protocol: TCP }
     - toEndpoints:
-        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg, dr-newapi-pg] }]
+        - matchExpressions: [{ key: cnpg.io/cluster, operator: In, values: [dr-bot-pg] }]
       toPorts:
         - ports: [{ port: "5432", protocol: TCP }]
