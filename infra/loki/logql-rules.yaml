@@ -785,6 +785,28 @@ data:
             labels: { severity: warning, source: loki }
             annotations:
               summary: "no Hubble flow lines for 6h: metadata and egress alerts are blind"
+          # One of our own app pods tried a private or cluster address its policy does not allow (the
+          # API server, another service, a node, loopback). Apps only call what their policy names, so
+          # a denied internal target is a request forgery probe in progress. Ports above 32767 are
+          # replies whose flow state was lost, not new connections. Redis Sentinel dialing old pod
+          # addresses is excluded.
+          - alert: AppInternalEgressDenied
+            expr: >-
+              sum by (ns, src, dst, port) (
+                count_over_time(
+                  {job="hubble"} |= `POLICY_DENY` |= `EGRESS`
+                    | json ns="flow.source.namespace", src="flow.source.pod_name", dst="flow.IP.destination",
+                           port="flow.l4.TCP.destination_port", dir="flow.traffic_direction"
+                    | dir="EGRESS" | ns=~"services|uno-import|glitchtip" | src!~"newapi-redis-ha-.*"
+                    | dst=~"10\\..*|172\\.(1[6-9]|2[0-9]|3[01])\\..*|192\\.168\\..*|127\\..*"
+                    | port!="" | port < 32768
+                  [10m]
+                )
+              ) > 0
+            labels: { page: "true", severity: critical, source: hubble }
+            annotations:
+              summary: "{{ $labels.ns }}/{{ $labels.src }} tried {{ $labels.dst }}:{{ $labels.port }} x{{ $value }}, denied by policy"
+              description: "Find the request that caused it in the pod's own log at that minute and the submitting address, then check that address in the gateway audit log and Teleport."
           # A pod asking the Hetzner metadata service for anything: it serves the node's
           # machine config. metadata-egress-deny drops the packet; the attempt itself means
           # something in that pod is looking for credentials.
