@@ -20,11 +20,11 @@ data:
         text = text.replace("**", "").replace("`", "")
         return re.sub(r"<(https?://[^>]+)>", r"\1", text)
 
-    def alert(alertname, summary, severity="critical", ttl=2400):
+    def alert(alertname, summary, severity="critical", ttl=2400, labels=None):
         # critical: pages and posts, re-raised each run while it persists (same labels dedupe)
         # info: Discord only, one alert per distinct text, expires with the window
         summary = plain(summary)[:1600]
-        labels = {"alertname": alertname, "severity": severity, "source": SOURCE}
+        labels = {**(labels or {}), "alertname": alertname, "severity": severity, "source": SOURCE}
         if severity == "critical":
             labels["page"] = "true"
         if severity != "critical":

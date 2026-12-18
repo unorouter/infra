@@ -647,7 +647,7 @@ spec:
         - alert: WatcherStale
           expr: >-
             (time() - kube_cronjob_status_last_successful_time{namespace="monitoring",
-              cronjob=~"cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"} > 2700)
+              cronjob=~"cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"} > 2700)
             or
             (time() - kube_cronjob_status_last_successful_time{namespace="monitoring", cronjob="audit-canary"} > 10800)
           for: 10m
@@ -657,7 +657,7 @@ spec:
         - alert: WatcherMissing
           expr: >-
             count(kube_cronjob_info{namespace="monitoring",
-              cronjob=~"audit-canary|cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"}) < 9
+              cronjob=~"audit-canary|cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"}) < 9
             or absent(kube_cronjob_info{namespace="monitoring", cronjob="github-watch"})
           for: 15m
           labels: { severity: warning }

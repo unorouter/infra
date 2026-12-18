@@ -1,0 +1,107 @@
+# One actor across several surfaces. Each hostile signal alone is a Discord warning
+# (probe sweeps, refused sign-ins, replayed credentials, denials), so one network working
+# several of them at once never adds up to a page. This reads the active alerts from
+# Alertmanager, takes every address out of the hostile ones, groups them by /24 (IPv6 /48)
+# and pages once when one network shows up under two or more different alertnames. Most of
+# those alerts stay active for 24h, so the window is a day.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: actor-watch
+  namespace: monitoring
+data:
+  watch.py: |
+    import ipaddress, json, os, re, urllib.request
+    import notify
+
+    AM = os.environ["ALERTMANAGER_URL"].rstrip("/")
+    HOSTILE = re.compile(os.environ["HOSTILE_ALERTS"])
+    OWN = [ipaddress.ip_network(n) for n in os.environ.get("OWN_NETWORKS", "").split(",") if n]
+    V4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+    V6 = re.compile(r"\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b", re.I)
+
+    def network(raw):
+        try:
+            ip = ipaddress.ip_address(raw)
+        except ValueError:
+            return None
+        if not ip.is_global or any(ip in n for n in OWN):
+            return None
+        return ipaddress.ip_network(f"{ip}/{24 if ip.version == 4 else 48}", strict=False)
+
+    req = urllib.request.Request(AM + "/api/v2/alerts?active=true&silenced=true&inhibited=true",
+                                 headers={"user-agent": "actor-watch/1"})
+    alerts = json.load(urllib.request.urlopen(req, timeout=30))
+
+    seen, paged = {}, set()
+    for a in alerts:
+        labels = a.get("labels", {})
+        name = labels.get("alertname", "")
+        if name == "ActorAcrossSurfaces":
+            paged.add(labels.get("network"))
+            continue
+        if not HOSTILE.fullmatch(name):
+            continue
+        text = json.dumps(labels) + " " + json.dumps(a.get("annotations", {}))
+        for raw in set(V4.findall(text)) | set(V6.findall(text)):
+            net = network(raw)
+            if net:
+                entry = seen.setdefault(str(net), {"names": set(), "ips": set()})
+                entry["names"].add(name)
+                entry["ips"].add(raw)
+
+    hits = {n: e for n, e in seen.items() if len(e["names"]) >= 2}
+    for net, e in hits.items():
+        if net in paged:
+            continue
+        notify.alert(
+            "ActorAcrossSurfaces",
+            f"{net} shows up in {len(e['names'])} different security alerts within a day: "
+            f"{', '.join(sorted(e['names']))}. Addresses {', '.join(sorted(e['ips'])[:8])}. "
+            "Treat it as one actor. Check everything else that network touched before calling "
+            "any single alert harmless.",
+            ttl=6 * 3600, labels={"network": net})
+    print(f"alerts={len(alerts)} networks={len(seen)} multi={len(hits)} already_paged={len(paged)}", flush=True)
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: actor-watch
+  namespace: monitoring
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 240
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: poller
+          automountServiceAccountToken: false
+          containers:
+            - name: watch
+              image: python:3.14-alpine@sha256:f6a589d43c42b9e7f7dc67a12d37132491f362859a5d750607710cc56da3bc72
+              command: ["python3", "-u", "/app/watch.py"]
+              env:
+                - name: WATCH_NAME
+                  value: actor-watch
+                - name: PYTHONPATH
+                  value: /app/lib
+                - name: ALERTMANAGER_URL
+                  value: http://kps-alertmanager.monitoring.svc:9093
+                # alertnames that name an outside address doing something hostile
+                - name: HOSTILE_ALERTS
+                  value: "EdgeProbeSweep|TeleportSignin|TeleportPasswordLogin|TeleportLoginFailed|TeleportDistributedScan|DexLoginRefused|InvalidCredential.*|DenialsFromUnknownIP.*|DenialsSpreadAcrossAccounts|SecurityDenialBurst|PrivilegeEscalationAttempts|RootPATFromUnknownNetwork|ChannelKeyReadRefused|CardTesting.*|GuestChatAbuse"
+              resources:
+                requests: { cpu: 10m, memory: 32Mi }
+                limits: { memory: 128Mi }
+              volumeMounts: [{ name: app, mountPath: /app }, { name: lib, mountPath: /app/lib }]
+          volumes:
+            - name: app
+              configMap: { name: actor-watch }
+            - name: lib
+              configMap: { name: watch-lib }
