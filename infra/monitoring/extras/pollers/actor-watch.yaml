@@ -2,8 +2,9 @@
 # (probe sweeps, refused sign-ins, replayed credentials, denials), so one network working
 # several of them at once never adds up to a page. This reads the active alerts from
 # Alertmanager, takes every address out of the hostile ones, groups them by /24 (IPv6 /48)
-# and pages once when one network shows up under two or more different alertnames. Most of
-# those alerts stay active for 24h, so the window is a day.
+# and reports once when one network shows up under two or more different alertnames. Two is
+# a Discord post (a researcher probing and getting refused looks like that), three or more
+# rings the phone. Most of those alerts stay active for 24h, so the window is a day.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -60,6 +61,7 @@ data:
             f"{', '.join(sorted(e['names']))}. Addresses {', '.join(sorted(e['ips'])[:8])}. "
             "Treat it as one actor. Check everything else that network touched before calling "
             "any single alert harmless.",
+            severity="critical" if len(e["names"]) >= 3 else "warning",
             ttl=6 * 3600, labels={"network": net})
     print(f"alerts={len(alerts)} networks={len(seen)} multi={len(hits)} already_paged={len(paged)}", flush=True)
 ---
