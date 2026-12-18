@@ -123,6 +123,8 @@ spec:
         matchers:
           - name: alertname
             value: ActorAcrossSurfaces
+          - name: severity
+            value: critical
         groupBy: [alertname, network]
         groupWait: 10s
         repeatInterval: 24h
