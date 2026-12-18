@@ -862,7 +862,7 @@ data:
             expr: >-
               sum by (node, t_ns, t_pod, t_bin, t_path) (
                 count_over_time(
-                  {namespace="kube-system", container="export-stdout"} |= "security_file_permission"
+                  {namespace="kube-system", container="export-stdout"} |= "security_file_permission" |= `"policy_name":"sensitive-host-files"`
                     | json t_ns="process_kprobe.process.pod.namespace", t_pod="process_kprobe.process.pod.name",
                            t_bin="process_kprobe.process.binary", t_path="process_kprobe.args[0].file_arg.path",
                            t_pid="process_kprobe.process.pid", t_flags="process_kprobe.process.flags"
@@ -873,6 +873,22 @@ data:
             labels: { page: "true", severity: critical, source: tetragon }
             annotations:
               summary: "{{ $labels.t_ns }}/{{ $labels.t_pod }} ({{ $labels.t_bin }}) read host {{ $labels.t_path }} on {{ $labels.node }} x{{ $value }}"
+          # A process in one of our own app pods read a process environment or a service account
+          # token (TracingPolicy app-secret-reads). Apps never do either, so it is a file read bug
+          # being used, whatever the code path.
+          - alert: AppSecretRead
+            expr: >-
+              sum by (node, t_ns, t_pod, t_bin, t_path) (
+                count_over_time(
+                  {namespace="kube-system", container="export-stdout"} |= `"policy_name":"app-secret-reads"`
+                    | json t_ns="process_kprobe.process.pod.namespace", t_pod="process_kprobe.process.pod.name",
+                           t_bin="process_kprobe.process.binary", t_path="process_kprobe.args[0].file_arg.path"
+                  [5m]
+                )
+              ) > 0
+            labels: { page: "true", severity: critical, source: tetragon }
+            annotations:
+              summary: "{{ $labels.t_ns }}/{{ $labels.t_pod }} ({{ $labels.t_bin }}) read {{ $labels.t_path }} on {{ $labels.node }} x{{ $value }}"
           # apid or trustd accepted a connection from outside loopback, the mesh, the pod network
           # and the tailnet (TracingPolicy talos-api-callers). The node firewall admits nothing
           # else to 50000 and 50001, so a hit means it was bypassed or changed.
