@@ -1067,6 +1067,22 @@ data:
             labels: { severity: warning, source: loki }
             annotations:
               summary: "Discord message {{ $labels.message_id }} has no matching request in {{ $labels.pod }}; confirm the bot account sent it"
+          # Creem keeps a partner's commission when the referred top-up is refunded or
+          # charged back (tested 2026-12-18), so each one is revoked by hand in the Affiliate
+          # Hub before the next payout on the 1st or 15th. A dispute also blocks the code.
+          - alert: CreemPartnerCommissionToRevoke
+            expr: >-
+              sum by (kind, user, partner) (
+                count_over_time(
+                  {namespace="services", app="new-api"}
+                    |= "creem affiliate review:"
+                    | regexp "creem affiliate review: (?P<kind>[a-z]+) on a top-up of user (?P<user>[0-9]+) referred by partner (?P<partner>[A-Za-z0-9-]+)"
+                  [5m]
+                )
+              ) > 0
+            labels: { severity: warning, source: loki }
+            annotations:
+              summary: "Creem {{ $labels.kind }} on a top-up of user {{ $labels.user }} referred by partner {{ $labels.partner }}: revoke that commission in the Creem Affiliate Hub before the next payout"
           # The gateway writes log and audit rows to ClickHouse off the request path with no
           # retry: every one of these lines is a row that will never exist (restart, memory cap).
           - alert: GatewayLogRowsLost
