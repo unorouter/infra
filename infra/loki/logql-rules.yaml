@@ -1049,6 +1049,14 @@ data:
       - name: apps
         interval: 1m
         rules:
+          # The card importer refused a card supplied URL that names a local file, loopback or a
+          # private address. No real card needs one, so it is someone trying to read the pod.
+          - alert: CardImporterLocalFetchRefused
+            expr: sum(count_over_time({namespace="uno-import", container="api"} |= `[asset] refused` [10m])) > 0
+            labels: { page: "true", severity: critical, source: loki }
+            annotations:
+              summary: "card importer refused {{ $value }} local or private fetch target(s) in 10m"
+              description: "Query {namespace=\"uno-import\", container=\"api\"} around it for the job and the submitting address, then check that address in the gateway audit log and Teleport."
           # A review lead, not proof: any send whose response carries no message id
           # lands here too. warning, because the responder has to go look rather
           # than act. The bot asks Discord for with_response on interaction
