@@ -109,6 +109,23 @@ spec:
             value: k8s-audit-watch
         groupWait: 10s
         repeatInterval: 1h
+      # One page per network a day: the correlation stays active for hours, and the general
+      # critical routes below would ring again every hour for the same actor.
+      - receiver: discord
+        matchers:
+          - name: alertname
+            value: ActorAcrossSurfaces
+        groupBy: [alertname, network]
+        groupWait: 10s
+        repeatInterval: 24h
+        continue: true
+      - receiver: ntfy
+        matchers:
+          - name: alertname
+            value: ActorAcrossSurfaces
+        groupBy: [alertname, network]
+        groupWait: 10s
+        repeatInterval: 24h
       # critical fans out to BOTH discord (continue: true falls through) and ntfy, which
       # makes the phone ring. Discord alone failed 2026-08-12: the API degraded for 2h
       # during Korea business hours (= our night) before anyone saw the channel.
