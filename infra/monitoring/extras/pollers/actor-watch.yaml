@@ -62,7 +62,7 @@ data:
             "Treat it as one actor. Check everything else that network touched before calling "
             "any single alert harmless.",
             severity="critical" if len(e["names"]) >= 3 else "warning",
-            ttl=6 * 3600, labels={"network": net})
+            ttl=23 * 3600, labels={"network": net})
     print(f"alerts={len(alerts)} networks={len(seen)} multi={len(hits)} already_paged={len(paged)}", flush=True)
 ---
 apiVersion: batch/v1
