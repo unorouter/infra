@@ -19,11 +19,12 @@ data:
     HOSTILE = re.compile(os.environ["HOSTILE_ALERTS"])
     OWN = [ipaddress.ip_network(n) for n in os.environ.get("OWN_NETWORKS", "").split(",") if n]
     V4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-    V6 = re.compile(r"\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b", re.I)
+    # any run of hex groups and colons, "::" included; ip_address() below decides
+    V6 = re.compile(r"(?<![0-9a-z:.])[0-9a-f]{0,4}:[0-9a-f:]*:[0-9a-f]{0,4}(?![0-9a-z])", re.I)
 
     def network(raw):
         try:
-            ip = ipaddress.ip_address(raw)
+            ip = ipaddress.ip_address(raw if raw.endswith("::") else raw.rstrip(":"))
         except ValueError:
             return None
         if not ip.is_global or any(ip in n for n in OWN):
@@ -34,12 +35,13 @@ data:
                                  headers={"user-agent": "actor-watch/1"})
     alerts = json.load(urllib.request.urlopen(req, timeout=30))
 
-    seen, paged = {}, set()
+    # network -> the severities already raised, so a Discord post never blocks the later page
+    seen, raised = {}, {}
     for a in alerts:
         labels = a.get("labels", {})
         name = labels.get("alertname", "")
         if name == "ActorAcrossSurfaces":
-            paged.add(labels.get("network"))
+            raised.setdefault(labels.get("network"), set()).add(labels.get("severity"))
             continue
         if not HOSTILE.fullmatch(name):
             continue
@@ -53,7 +55,8 @@ data:
 
     hits = {n: e for n, e in seen.items() if len(e["names"]) >= 2}
     for net, e in hits.items():
-        if net in paged:
+        severity = "critical" if len(e["names"]) >= 3 else "warning"
+        if raised.get(net, set()) & {severity, "critical"}:
             continue
         notify.alert(
             "ActorAcrossSurfaces",
@@ -61,9 +64,8 @@ data:
             f"{', '.join(sorted(e['names']))}. Addresses {', '.join(sorted(e['ips'])[:8])}. "
             "Treat it as one actor. Check everything else that network touched before calling "
             "any single alert harmless.",
-            severity="critical" if len(e["names"]) >= 3 else "warning",
-            ttl=23 * 3600, labels={"network": net})
-    print(f"alerts={len(alerts)} networks={len(seen)} multi={len(hits)} already_paged={len(paged)}", flush=True)
+            severity=severity, ttl=23 * 3600, labels={"network": net})
+    print(f"alerts={len(alerts)} networks={len(seen)} multi={len(hits)} already_raised={len(raised)}", flush=True)
 ---
 apiVersion: batch/v1
 kind: CronJob

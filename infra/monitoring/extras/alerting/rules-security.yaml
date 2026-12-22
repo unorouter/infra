@@ -642,6 +642,16 @@ spec:
           labels: { severity: warning }
           annotations:
             summary: "Loki ruler failed to load its rules: new or changed log alerts are not active"
+        # Read at Vector, before the split: Loki only gets the drops, and hours without one are
+        # normal. The archive gets every flow, never under 30k an hour per node.
+        - alert: HubbleExportSilent
+          expr: >-
+            increase(vector_component_received_events_total{component_id="hubble"}[30m]) == 0
+            or absent(vector_component_received_events_total{component_id="hubble"})
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "no Hubble flows from {{ $labels.pod }} for 30m: metadata and egress alerts are blind there"
         # Every watcher CronJob in monitoring is an entry point that is only watched while it
         # succeeds (KubeJobFailed is off as noise). Stale after a few of its own intervals.
         - alert: WatcherStale
@@ -657,7 +667,7 @@ spec:
         - alert: WatcherMissing
           expr: >-
             count(kube_cronjob_info{namespace="monitoring",
-              cronjob=~"audit-canary|cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"}) < 9
+              cronjob=~"audit-canary|cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"}) < 10
             or absent(kube_cronjob_info{namespace="monitoring", cronjob="github-watch"})
           for: 15m
           labels: { severity: warning }

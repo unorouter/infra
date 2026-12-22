@@ -777,14 +777,6 @@ data:
       - name: hubble
         interval: 1m
         rules:
-          # Hubble exports drops and internet egress; the longest normal gap is about 2.5h.
-          # The ruler read 0 bytes for 5 minutes on 2026-10-04 while lines existed.
-          - alert: HubbleExportSilent
-            expr: absent_over_time({job="hubble"}[6h])
-            for: 15m
-            labels: { severity: warning, source: loki }
-            annotations:
-              summary: "no Hubble flow lines for 6h: metadata and egress alerts are blind"
           # One of our own app pods tried a private or cluster address its policy does not allow (the
           # API server, another service, a node, loopback). Apps only call what their policy names, so
           # a denied internal target is a request forgery probe in progress. Ports above 32767 are

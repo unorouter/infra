@@ -23,7 +23,7 @@ routing, rules, ntfy-bridge, responders), `pollers/` (CronJobs reading external 
 - **Watching the watchers**: every feed and poller except `image-vuln-scan`, `glitchtip-report`
   and the `edge-mode` responder has a staleness alert, sized from its real
   quietest stretch: `K8sAuditLogSilent` (15 m), `TeleportAuditSilent` (3 h), `HubbleExportSilent`
-  (6 h), `TalosAPILogSilent`, `TetragonExportSilent`, `NetcupLogsSilent`, and `WatcherStale` /
+  (30 m, read at Vector), `TalosAPILogSilent`, `TetragonExportSilent`, `NetcupLogsSilent`, and `WatcherStale` /
   `WatcherMissing` for the monitoring CronJobs (`KubeJobFailed` is off as noise). A new watcher
   goes into both regexes in `rules-security.yaml`.
 - **Log alerts** are LogQL rules in `infra/loki/logql-rules.yaml` (ConfigMaps labelled
