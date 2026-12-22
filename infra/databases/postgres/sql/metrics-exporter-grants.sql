@@ -25,6 +25,10 @@ GRANT SELECT (id, created_at) ON users TO cnpg_metrics_exporter;
 -- provider_payload: it is the raw Creem webhook with the customer's email and name.
 GRANT SELECT (payment_method, status, create_time, complete_time) ON subscription_orders TO cnpg_metrics_exporter;
 
+-- logins per 15 minutes (newapi_logins_15m, UserLoginsStopped). Only the timestamp, never the
+-- session's refresh hashes, address or user.
+GRANT SELECT (created_at) ON user_sessions TO cnpg_metrics_exporter;
+
 -- Catalog metrics (monitoring/extras/cnpg-catalog-queries.yaml): models exposed to
 -- users and the size of every option map the sync writes. Whole-table reads; neither
 -- table holds secrets (abilities is routing, options is the map set the gateway
