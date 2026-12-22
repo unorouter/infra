@@ -47,6 +47,9 @@ routing, rules, ntfy-bridge, responders), `pollers/` (CronJobs reading external 
   Alertmanager through `pollers/watch-lib.yaml` (`notify.digest` info, `notify.alert`
   critical). No poller holds the Discord webhook. Each uses a read only credential of its own:
   a Tailscale OAuth client, a read only Hetzner token, the `unorouter-github-watch` GitHub App.
+  `site-check` opens login and signup in a headless browser every 10 minutes and reads the
+  key editor's groups as a signed-in test account (`SiteCaptchaBroken`, `SiteKeyGroupsBroken`),
+  since both broke on 2026-12-22 behind clean 200s. `UserLoginsStopped` is the catch-all.
   `netcup-journal` is not a poller but a Deployment following netcup's journal into Loki.
   Teleport sees only pod addresses behind the tunnel (`trust_x_forwarded_for` breaks IPv6
   `tsh`), so `edge-probe-watch` posts each Teleport sign-in (`TeleportSignin`) with the real

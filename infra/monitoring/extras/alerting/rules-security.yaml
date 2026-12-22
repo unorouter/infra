@@ -660,7 +660,7 @@ spec:
         - alert: WatcherStale
           expr: >-
             (time() - kube_cronjob_status_last_successful_time{namespace="monitoring",
-              cronjob=~"cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"} > 2700)
+              cronjob=~"cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan|site-check"} > 2700)
             or
             (time() - kube_cronjob_status_last_successful_time{namespace="monitoring", cronjob="audit-canary"} > 10800)
           for: 10m
@@ -670,12 +670,12 @@ spec:
         - alert: WatcherMissing
           expr: >-
             count(kube_cronjob_info{namespace="monitoring",
-              cronjob=~"audit-canary|cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan"}) < 10
+              cronjob=~"audit-canary|cloudflare-audit-watch|edge-probe-watch|github-watch|hetzner-watch|tailscale-watch|actor-watch|pat-audit-archive|ghcr-visibility-watch|image-secret-scan|site-check"}) < 11
             or absent(kube_cronjob_info{namespace="monitoring", cronjob="github-watch"})
           for: 15m
           labels: { severity: warning }
           annotations:
-            summary: "a watcher CronJob in monitoring is gone ({{ $value }} of 9 present)"
+            summary: "a watcher CronJob in monitoring is gone ({{ $value }} of 11 present)"
         # Watch a metric whose query has no GROUP BY: it emits a 0-valued series even
         # when nothing is happening. The ip-labelled ones (admin_actions, admin_logins)
         # legitimately vanish while idle, because a GROUP BY over zero rows produces no

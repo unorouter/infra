@@ -1,0 +1,205 @@
+# Opens the pages a release can break while every status check stays green, every 10 minutes,
+# so a bad rollout of the site or the gateway is caught by the next run. On 2026-12-22 a
+# frame-src header without Cloudflare's host killed the captcha (no login, no signup for 48
+# minutes) and a gateway change emptied the key editor's group picker, both behind clean 200s.
+#   captcha  login and signup load the Turnstile frame in a real browser
+#   groups   the key editor's list, read as a signed-in user, still names models and providers
+# A failure is retried after a minute before it alerts. Whether the captcha is then solved is
+# not checked: a headless browser in a datacenter may be refused.
+# SITE_CHECK_TOKEN is a personal access token of an ordinary test account with the
+# profile:read scope only (OpenBao secret/site-check).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: site-check
+  namespace: monitoring
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: vault-platform
+    kind: ClusterSecretStore
+  target:
+    name: site-check
+    creationPolicy: Owner
+  data:
+    - secretKey: SITE_CHECK_TOKEN
+      remoteRef: { key: site-check, property: token }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: site-check
+  namespace: monitoring
+data:
+  check.ts: |
+    const SITE = process.env.SITE ?? "https://unorouter.com";
+    const CDP = process.env.CDP ?? "http://127.0.0.1:9222";
+    const AM = process.env.ALERTMANAGER_URL;
+    const PAGES = (process.env.PAGES ?? "/en/login /en/register").split(" ");
+    const MIN_GROUPS = 20;
+    // the key editor's own pattern, unorouter token-group-mapping.tsx DESC_RE
+    const GROUP_DESC = /^(.+?) via (.+?)(?: \((.+)\))?$/;
+
+    async function connect() {
+      for (let i = 0; ; i++) {
+        try {
+          const version = await (await fetch(`${CDP}/json/version`)).json();
+          return new WebSocket(version.webSocketDebuggerUrl);
+        } catch (e) {
+          if (i >= 30) throw e;
+          await Bun.sleep(1000);
+        }
+      }
+    }
+
+    // Returns what is wrong with the captcha on the page, or null.
+    async function captcha(path: string): Promise<string | null> {
+      const ws = await connect();
+      await new Promise((r) => (ws.onopen = r));
+      let id = 0;
+      const waiting = new Map<number, (m: any) => void>();
+      const frames = new Set<string>();
+      let status = 0;
+      let blocked = "";
+      const send = (method: string, params = {}, sessionId?: string) =>
+        new Promise<any>((r) => {
+          waiting.set(++id, r);
+          ws.send(JSON.stringify({ id, method, params, sessionId }));
+        });
+      let page = "";
+      ws.onmessage = (e) => {
+        const m = JSON.parse(String(e.data));
+        if (m.id) return waiting.get(m.id)?.(m.result ?? {});
+        if (m.method === "Target.attachedToTarget" && m.params.targetInfo.type === "iframe") frames.add(m.params.sessionId);
+        if (m.method === "Target.detachedFromTarget") frames.delete(m.params.sessionId);
+        if (m.method === "Log.entryAdded" && /content security policy/i.test(m.params.entry.text) && /fram/i.test(m.params.entry.text)) blocked = m.params.entry.text.trim();
+        if (m.method === "Network.responseReceived" && m.sessionId === page && m.params.type === "Document" && m.params.response.url.startsWith(SITE)) status = m.params.response.status;
+      };
+      const context = (await send("Target.createBrowserContext")).browserContextId;
+      try {
+        const target = (await send("Target.createTarget", { url: "about:blank", browserContextId: context })).targetId;
+        page = (await send("Target.attachToTarget", { targetId: target, flatten: true })).sessionId;
+        await Promise.all([send("Log.enable", {}, page), send("Network.enable", {}, page), send("Page.enable", {}, page)]);
+        await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, page);
+        await send("Page.navigate", { url: SITE + path }, page);
+        for (let i = 0; i < 25; i++) {
+          await Bun.sleep(1000);
+          if (blocked) return `${path}: captcha blocked by our own policy: ${blocked.slice(0, 220)}`;
+          for (const frame of frames) {
+            const r = await Promise.race([send("Runtime.evaluate", { expression: "location.host" }, frame), Bun.sleep(2000)]);
+            if (r?.result?.value === "challenges.cloudflare.com") return null;
+          }
+        }
+        return `${path}: no captcha frame after 25s (page status ${status || "none"})`;
+      } finally {
+        await send("Target.disposeBrowserContext", { browserContextId: context });
+        ws.close();
+      }
+    }
+
+    async function groups(): Promise<string | null> {
+      const res = await fetch(`${SITE}/api/billing/token/groups`, {
+        headers: { cookie: `access_token=${process.env.SITE_CHECK_TOKEN}`, "user-agent": "uno-site-check/1" },
+        signal: AbortSignal.timeout(20_000),
+      });
+      const text = await res.text();
+      if (!res.ok) return `key editor groups: status ${res.status} ${text.slice(0, 120)}`;
+      const list: { desc?: string }[] = Object.values(JSON.parse(text));
+      const usable = list.filter((g) => GROUP_DESC.test(g.desc ?? "")).length;
+      console.log(`groups=${list.length} usable=${usable}`);
+      return usable >= MIN_GROUPS ? null : `key editor groups: ${usable} usable of ${list.length}, the picker is empty`;
+    }
+
+    const checks = [...PAGES.map((p) => ["SiteCaptchaBroken", () => captcha(p)] as const), ["SiteKeyGroupsBroken", groups] as const];
+    const failed: { alertname: string; summary: string }[] = [];
+    for (const [alertname, run] of checks) {
+      const attempt = () => run().catch((e) => `${alertname} check: ${e}`);
+      let problem = await attempt();
+      if (problem) {
+        console.log("retrying:", problem);
+        await Bun.sleep(Number(process.env.RETRY_MS ?? 60_000));
+        problem = await attempt();
+      }
+      if (problem) failed.push({ alertname, summary: problem });
+    }
+    for (const f of failed) console.log(`FAILED ${f.alertname}: ${f.summary}`);
+    if (!failed.length) console.log("ok");
+    if (failed.length && AM) {
+      const byName = Map.groupBy(failed, (f) => f.alertname);
+      const body = [...byName].map(([alertname, list]) => ({
+        labels: { alertname, severity: "critical", page: "true", source: "site-check" },
+        annotations: { summary: list.map((f) => f.summary).join("; ") },
+        startsAt: new Date().toISOString(),
+        endsAt: new Date(Date.now() + 25 * 60_000).toISOString(),
+      }));
+      const res = await fetch(`${AM}/api/v2/alerts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(`alertmanager ${res.status}`);
+    }
+    process.exit(0);
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: site-check
+  namespace: monitoring
+spec:
+  schedule: "4-59/10 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 480
+      template:
+        spec:
+          restartPolicy: Never
+          serviceAccountName: poller
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            - name: chrome
+              image: chromedp/headless-shell:stable@sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0
+              restartPolicy: Always
+              command: [/headless-shell/headless-shell]
+              args:
+                - --no-sandbox
+                - --disable-gpu
+                - --disable-dev-shm-usage
+                - --user-data-dir=/tmp/profile
+                - --remote-debugging-port=9222
+              env: [{ name: HOME, value: /tmp }]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 50m, memory: 200Mi }
+                limits: { memory: 768Mi }
+              volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          containers:
+            - name: check
+              image: oven/bun:1.4.2-alpine@sha256:d888c0ae6c86d7866ff10c5aafdd9077b36aee6455b33dd270fb93c0dd5cef6f
+              command: [bun, run, /app/check.ts]
+              envFrom: [{ secretRef: { name: site-check } }]
+              env:
+                - name: ALERTMANAGER_URL
+                  value: http://kps-alertmanager.monitoring.svc:9093
+                - { name: HOME, value: /tmp }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              resources:
+                requests: { cpu: 10m, memory: 64Mi }
+                limits: { memory: 256Mi }
+              volumeMounts: [{ name: app, mountPath: /app }, { name: tmp, mountPath: /tmp }]
+          volumes:
+            - name: app
+              configMap: { name: site-check }
+            - name: tmp
+              emptyDir: { sizeLimit: 512Mi }

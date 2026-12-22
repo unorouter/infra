@@ -436,6 +436,21 @@ spec:
           labels: { severity: warning }
           annotations:
             summary: "the successful-calls metric is gone: NewApiSuccessfulTrafficStopped cannot fire"
+        # 2026-12-22: the captcha was blocked for 48 minutes, nobody could log in or sign up, and
+        # every probe stayed green. Logins per 15 minutes run at a median of 10 to 18 by hour. Over
+        # the three weeks before, under 3 held for 10 minutes only during that outage.
+        - alert: UserLoginsStopped
+          expr: cnpg_newapi_logins_15m_count < 3
+          for: 10m
+          labels: { page: "true", severity: critical }
+          annotations:
+            summary: "only {{ $value }} logins in 15m: login or signup is probably broken, open /en/login in a browser"
+        - alert: UserLoginsMetricMissing
+          expr: absent(cnpg_newapi_logins_15m_count)
+          for: 30m
+          labels: { severity: warning }
+          annotations:
+            summary: "the logins metric is gone: UserLoginsStopped cannot fire"
         - alert: TunnelRequestErrorsHigh
           # Needs the cloudflared PodMonitor (metrics :2000). Clients hanging up on stalled
           # responses is often the ONLY signal users see 524s: the origin still answers
