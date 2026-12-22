@@ -179,6 +179,20 @@ data:
             usage: "GAUGE"
             description: "Card checkouts settled in the last hour."
 
+    # New login sessions of every method, for UserLoginsStopped.
+    newapi_logins_15m:
+      query: |
+        SELECT count(*)::float8 AS count
+        FROM user_sessions
+        WHERE created_at > extract(epoch from now())::bigint - 900
+      primary: true
+      target_databases:
+        - newapi
+      metrics:
+        - count:
+            usage: "GAUGE"
+            description: "Login sessions created in the last 15 minutes."
+
     # --- account-farm abuse -------------------------------------------------
     # 2026-09-06: a farm registered 12,293 accounts in a day and ran for five days
     # before anyone noticed, because nothing here measured registrations. Enforcement
