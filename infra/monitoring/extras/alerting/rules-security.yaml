@@ -523,7 +523,10 @@ spec:
               The gateway received a paid Creem checkout it would not settle: the amount paid did
               not cover the order (a discount code minted with the merchant key) or the order carried
               no request_id (created outside the gateway). Nothing was credited. Check the Creem
-              dashboard for new discounts or products and rotate the merchant key if any exist.
+              dashboard for new discounts or products and rotate the merchant key if any exist. Reason
+              no_matching_account is a paid Freemius order whose payer email has no account with an
+              open order: a top-up is credited by itself once an account has that email, a
+              subscription has to be granted by hand (payer and item are in the audit row).
     - name: newapi.security.guestchat
       rules:
         - alert: GuestChatAbuse
