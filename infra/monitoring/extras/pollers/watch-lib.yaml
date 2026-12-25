@@ -10,10 +10,22 @@ metadata:
   namespace: monitoring
 data:
   notify.py: |
-    import hashlib, json, os, re, time, urllib.request
+    import hashlib, json, os, re, socket, time, urllib.request
 
     SOURCE = os.environ.get("WATCH_NAME", "watch")
     AM = os.environ.get("ALERTMANAGER_URL", "")
+
+    def replicas(url=AM):
+        # Alertmanager replicas do not share alerts, only silences and what was sent. An alert
+        # posted to one is unknown to the others and gets sent again, so talk to every replica.
+        base = url.rstrip("/")
+        host = os.environ.get("ALERTMANAGER_PEERS", "alertmanager-operated.monitoring.svc")
+        try:
+            ips = sorted({a[4][0] for a in socket.getaddrinfo(host, 9093, socket.AF_INET, socket.SOCK_STREAM)})
+        except OSError as e:
+            print("alertmanager replica lookup failed:", e, flush=True)
+            ips = []
+        return [f"http://{ip}:9093" for ip in ips] or [base]
 
     def plain(text):
         # the receivers wrap the summary in a code fence, so markdown would show raw
@@ -36,12 +48,13 @@ data:
         fmt = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
         body = json.dumps([{"labels": labels, "annotations": {"summary": summary},
                             "startsAt": fmt(now), "endsAt": fmt(now + ttl)}]).encode()
-        req = urllib.request.Request(AM.rstrip("/") + "/api/v2/alerts", data=body,
-                                     headers={"content-type": "application/json", "user-agent": SOURCE + "/1"}, method="POST")
-        try:
-            urllib.request.urlopen(req, timeout=30).read()
-        except Exception as e:
-            print("alertmanager post failed:", e, flush=True)
+        for base in replicas():
+            req = urllib.request.Request(base + "/api/v2/alerts", data=body,
+                                         headers={"content-type": "application/json", "user-agent": SOURCE + "/1"}, method="POST")
+            try:
+                urllib.request.urlopen(req, timeout=15).read()
+            except Exception as e:
+                print(f"alertmanager post to {base} failed:", e, flush=True)
 
     def digest(alertname, header, lines, ttl=600):
         alert(alertname, "\n".join([header] + list(lines)), "info", ttl)

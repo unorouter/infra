@@ -110,15 +110,20 @@ spec:
         groupWait: 10s
         repeatInterval: 1h
       # One page per network a day: the correlation stays active for hours, and the general
-      # critical routes below would ring again every hour for the same actor.
+      # critical routes below would ring again every hour for the same actor. An actor that
+      # reaches something new later (label followup) posts to Discord without a second page.
       - receiver: discord
         matchers:
           - name: alertname
             value: ActorAcrossSurfaces
-        groupBy: [alertname, network]
+        groupBy: [alertname, network, surfaces, severity]
         groupWait: 10s
         repeatInterval: 24h
         continue: true
+      - receiver: "null"
+        matchers:
+          - { name: alertname, value: ActorAcrossSurfaces }
+          - { name: followup, value: "true" }
       - receiver: ntfy
         matchers:
           - name: alertname
@@ -260,4 +265,5 @@ spec:
       targetMatch:
         - name: severity
           value: warning
-      equal: [alertname, namespace]
+      # network: one actor's page must not hide the warning about another actor
+      equal: [alertname, namespace, network]
