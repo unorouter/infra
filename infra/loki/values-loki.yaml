@@ -81,6 +81,9 @@ loki:
 singleBinary:
   replicas: 1
   extraArgs: ["-config.expand-env=true"]
+  extraEnv:
+    # below the 2Gi limit, so Go collects harder before a wide query gets the pod killed
+    - { name: GOMEMLIMIT, value: 1700MiB }
   extraEnvFrom:
     - secretRef: { name: loki-s3 }
   # local-path PVCs bind to one node forever; the rest of the monitoring stack is here too
