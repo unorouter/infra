@@ -3,7 +3,8 @@
 # changes. Two checks per run:
 #   1. the configuration audit log of the last window (critical for the events above,
 #      Discord digest for the rest),
-#   2. the device list against EXPECTED_DEVICES, re-raised every run while a stranger stays.
+#   2. the device list against EXPECTED_DEVICES (OpenBao, comma separated hostnames as the
+#      tailnet reports them), re-raised every run while a stranger stays.
 # The OAuth client (read only, OpenBao secret/tailscale-watch) mints a token each run; its
 # own token events are skipped.
 apiVersion: external-secrets.io/v1
@@ -24,6 +25,8 @@ spec:
       remoteRef: { key: tailscale-watch, property: client_id }
     - secretKey: TS_CLIENT_SECRET
       remoteRef: { key: tailscale-watch, property: client_secret }
+    - secretKey: EXPECTED_DEVICES
+      remoteRef: { key: tailscale-watch, property: expected_devices }
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -39,7 +42,7 @@ data:
     API = "https://api.tailscale.com/api/v2"
     CLIENT_ID = os.environ["TS_CLIENT_ID"]
     SINCE = int(os.environ.get("SINCE_SECONDS", "330"))
-    EXPECTED = {h.strip() for h in os.environ.get("EXPECTED_DEVICES", "").split(",") if h.strip()}
+    EXPECTED = {h.strip() for h in os.environ["EXPECTED_DEVICES"].split(",") if h.strip()}
 
     def call(path, token=None, data=None):
         headers = {"Authorization": "Bearer " + token} if token else {}
@@ -117,9 +120,6 @@ spec:
                   value: /app/lib
                 - name: ALERTMANAGER_URL
                   value: http://kps-alertmanager.monitoring.svc:9093
-                # hostnames as the tailnet reports them; a new node goes here in the same commit
-                - name: EXPECTED_DEVICES
-                  value: removed
               resources:
                 requests: { cpu: 10m, memory: 32Mi }
                 limits: { memory: 128Mi }
